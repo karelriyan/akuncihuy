@@ -149,7 +149,6 @@ document.getElementById('registerForm').addEventListener('submit',async e=>{
    <div><h1>Pilih usaha</h1><p>Pilih usaha yang ingin kamu kelola, atau buat usaha baru.</p></div>
    <button class="hub-primary" id="addBusinessBtn">＋ Tambah Usaha</button>
   </section>
-  <div class="hub-selected" id="selectedNotice"></div>
   <div id="invitationList"></div>
   <div id="businessList"><div class="hub-empty">Memuat daftar usaha…</div></div>
  </div>
@@ -190,12 +189,8 @@ const escHub = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp
 async function loadBusinesses(){
  businessList.innerHTML='<div class="hub-empty">Memuat daftar usaha…</div>';
  try {
-  const [list, active] = await Promise.all([hubApi('businesses'), hubApi('active_business')]);
+  const list = await hubApi('businesses');
   const rows=list.data||[];
-  if(active.data){
-   document.getElementById('selectedNotice').style.display='block';
-   document.getElementById('selectedNotice').textContent='Usaha terakhir dipilih: '+active.data.nama_usaha+'. Pilih usaha lain atau buka kembali workspace setelah modul akuntansi multi-usaha selesai diaktifkan.';
-  }
   if(!rows.length){
    businessList.innerHTML='<div class="hub-empty"><div style="font-size:34px">▧</div><strong>Belum ada usaha</strong><p>Buat usaha pertamamu untuk mulai menggunakan Akuncihuy.</p><button class="hub-primary" id="emptyAddBusiness">＋ Tambah Usaha</button></div>';
    document.getElementById('emptyAddBusiness').onclick=()=>openBusinessModal();
