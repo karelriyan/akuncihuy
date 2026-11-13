@@ -173,6 +173,10 @@ td strong{color:#26334a;font-weight:700}
 .field{display:flex;flex-direction:column;gap:6px}
 .field.full{grid-column:1/-1}
 .field label{font-size:9px;font-weight:700;color:#69768b}
+input[type="date"]{min-height:36px;padding:8px 11px;border:1px solid #e4e8ef;border-radius:7px;font-size:10px;color:#344158;background:#fff;outline:none}
+input[type="date"]:focus{border-color:#91a5ed;box-shadow:0 0 0 3px #4267df12}
+.toolbar-field{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.toolbar-field label{font-size:9px;font-weight:700;color:#69768b;white-space:nowrap}
 .field input,.field select,.field textarea{border:1px solid #e4e8ef;border-radius:7px;padding:10px 11px;font-size:10px;color:#344158;outline:none;background:#fff;width:100%}
 .field textarea{min-height:70px;resize:vertical}
 .field input:focus,.field select:focus,.field textarea:focus{border-color:#91a5ed;box-shadow:0 0 0 3px #4267df12}
