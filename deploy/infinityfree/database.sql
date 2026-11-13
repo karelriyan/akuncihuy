@@ -166,19 +166,6 @@ INSERT INTO `business_members` (`id_member`, `id_business`, `id_pengguna`, `id_r
 -- --------------------------------------------------------
 
 --
--- Table structure for table `business_settings`
---
-
-CREATE TABLE `business_settings` (
-  `id_business` bigint(20) UNSIGNED NOT NULL,
-  `kunci` varchar(100) NOT NULL,
-  `nilai` text DEFAULT NULL,
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `coa`
 --
 
@@ -277,21 +264,6 @@ CREATE TABLE `detail_jurnal` (
 INSERT INTO `detail_jurnal` (`id_business`, `id_detail`, `id_jurnal`, `nomor_baris`, `kode_akun`, `keterangan`, `debit`, `kredit`) VALUES
 (2, 1, 1, 1, '1-1110', '', 100.00, 0.00),
 (2, 2, 1, 2, '301', '', 0.00, 100.00);
-
--- --------------------------------------------------------
-
---
--- Table structure for table `employee_positions`
---
-
-CREATE TABLE `employee_positions` (
-  `id_position` bigint(20) UNSIGNED NOT NULL,
-  `id_business` bigint(20) UNSIGNED NOT NULL,
-  `nama_jabatan` varchar(100) NOT NULL,
-  `deskripsi` varchar(255) DEFAULT NULL,
-  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -508,21 +480,14 @@ CREATE TABLE `permissions` (
 INSERT INTO `permissions` (`id_permission`, `kode_permission`, `nama_permission`, `modul`, `aksi`) VALUES
 (1, 'dashboard.view', 'View dashboard', 'dashboard', 'view'),
 (2, 'coa.view', 'View coa', 'coa', 'view'),
-(3, 'coa.manage', 'Mengelola daftar akun', 'coa', 'manage'),
 (4, 'barang.view', 'View barang', 'barang', 'view'),
-(5, 'barang.manage', 'Mengelola barang', 'barang', 'manage'),
 (6, 'pelanggan.view', 'View pelanggan', 'pelanggan', 'view'),
-(7, 'pelanggan.manage', 'Mengelola pelanggan', 'pelanggan', 'manage'),
 (8, 'pemasok.view', 'View pemasok', 'pemasok', 'view'),
-(9, 'pemasok.manage', 'Mengelola pemasok', 'pemasok', 'manage'),
 (10, 'karyawan.view', 'View karyawan', 'karyawan', 'view'),
-(11, 'karyawan.manage', 'Mengelola karyawan', 'karyawan', 'manage'),
 (12, 'journals.view', 'View journals', 'journals', 'view'),
 (13, 'journals.create', 'Create journals', 'journals', 'create'),
-(14, 'journals.manage', 'Mengelola jurnal', 'journals', 'manage'),
 (15, 'reports.view', 'View reports', 'reports', 'view'),
 (16, 'settings.view', 'View settings', 'settings', 'view'),
-(17, 'settings.manage', 'Mengelola pengaturan usaha', 'settings', 'manage'),
 (18, 'members.view', 'View members', 'members', 'view'),
 (19, 'members.manage', 'Manage members', 'members', 'manage'),
 (20, 'coa.create', 'Create coa', 'coa', 'create'),
@@ -543,29 +508,6 @@ INSERT INTO `permissions` (`id_permission`, `kode_permission`, `nama_permission`
 (35, 'journals.update', 'Update journals', 'journals', 'update'),
 (36, 'journals.delete', 'Delete journals', 'journals', 'delete'),
 (37, 'settings.update', 'Update settings', 'settings', 'update');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `profil_usaha`
---
-
-CREATE TABLE `profil_usaha` (
-  `id` tinyint(3) UNSIGNED NOT NULL,
-  `nama_usaha` varchar(150) NOT NULL,
-  `jenis_usaha` varchar(120) DEFAULT NULL,
-  `alamat` text DEFAULT NULL,
-  `telepon` varchar(30) DEFAULT NULL,
-  `standar_akuntansi` varchar(80) DEFAULT 'SAK EMKM',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `profil_usaha`
---
-
-INSERT INTO `profil_usaha` (`id`, `nama_usaha`, `jenis_usaha`, `alamat`, `telepon`, `standar_akuntansi`, `created_at`) VALUES
-(1, 'ppp', 'pp', '', '', 'SAK EMKM', '2026-11-13 07:16:50');
 
 -- --------------------------------------------------------
 
@@ -639,9 +581,30 @@ INSERT INTO `role_permissions` (`id_role`, `id_permission`) VALUES
 (5, 6),
 (5, 8);
 
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `auth_throttle`
+--
+
+CREATE TABLE `auth_throttle` (
+  `id` bigint(20) UNSIGNED NOT NULL,
+  `kunci` varchar(191) NOT NULL,
+  `percobaan` int(11) NOT NULL DEFAULT 0,
+  `pertama_pada` datetime NOT NULL,
+  `terakhir_pada` datetime NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 --
 -- Indexes for dumped tables
 --
+
+--
+-- Indexes for table `auth_throttle`
+--
+ALTER TABLE `auth_throttle`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uq_auth_throttle_kunci` (`kunci`);
 
 --
 -- Indexes for table `audit_logs`
@@ -687,11 +650,6 @@ ALTER TABLE `business_members`
   ADD KEY `idx_member_role` (`id_role`),
   ADD KEY `fk_business_members_inviter` (`diundang_oleh`);
 
---
--- Indexes for table `business_settings`
---
-ALTER TABLE `business_settings`
-  ADD PRIMARY KEY (`id_business`,`kunci`);
 
 --
 -- Indexes for table `coa`
@@ -711,12 +669,6 @@ ALTER TABLE `detail_jurnal`
   ADD KEY `idx_detail_business_account` (`id_business`,`kode_akun`),
   ADD KEY `idx_detail_business_journal` (`id_business`,`id_jurnal`);
 
---
--- Indexes for table `employee_positions`
---
-ALTER TABLE `employee_positions`
-  ADD PRIMARY KEY (`id_position`),
-  ADD UNIQUE KEY `uq_position_per_business` (`id_business`,`nama_jabatan`);
 
 --
 -- Indexes for table `jurnal_umum`
@@ -776,11 +728,6 @@ ALTER TABLE `permissions`
   ADD PRIMARY KEY (`id_permission`),
   ADD UNIQUE KEY `uq_permissions_kode` (`kode_permission`);
 
---
--- Indexes for table `profil_usaha`
---
-ALTER TABLE `profil_usaha`
-  ADD PRIMARY KEY (`id`);
 
 --
 -- Indexes for table `roles`
@@ -799,6 +746,12 @@ ALTER TABLE `role_permissions`
 --
 -- AUTO_INCREMENT for dumped tables
 --
+
+--
+-- AUTO_INCREMENT for table `auth_throttle`
+--
+ALTER TABLE `auth_throttle`
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `audit_logs`
@@ -836,11 +789,6 @@ ALTER TABLE `business_members`
 ALTER TABLE `detail_jurnal`
   MODIFY `id_detail` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
 
---
--- AUTO_INCREMENT for table `employee_positions`
---
-ALTER TABLE `employee_positions`
-  MODIFY `id_position` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `jurnal_umum`
@@ -878,11 +826,6 @@ ALTER TABLE `pengguna`
 ALTER TABLE `permissions`
   MODIFY `id_permission` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=50;
 
---
--- AUTO_INCREMENT for table `profil_usaha`
---
-ALTER TABLE `profil_usaha`
-  MODIFY `id` tinyint(3) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `roles`
@@ -931,11 +874,6 @@ ALTER TABLE `business_members`
   ADD CONSTRAINT `fk_business_members_role` FOREIGN KEY (`id_role`) REFERENCES `roles` (`id_role`) ON UPDATE CASCADE,
   ADD CONSTRAINT `fk_business_members_user` FOREIGN KEY (`id_pengguna`) REFERENCES `pengguna` (`id_pengguna`) ON UPDATE CASCADE;
 
---
--- Constraints for table `business_settings`
---
-ALTER TABLE `business_settings`
-  ADD CONSTRAINT `fk_business_settings_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
 
 --
 -- Constraints for table `coa`
@@ -951,11 +889,6 @@ ALTER TABLE `detail_jurnal`
   ADD CONSTRAINT `fk_detail_business_journal` FOREIGN KEY (`id_business`,`id_jurnal`) REFERENCES `jurnal_umum` (`id_business`, `id_jurnal`) ON DELETE CASCADE ON UPDATE CASCADE,
   ADD CONSTRAINT `fk_detail_jurnal` FOREIGN KEY (`id_jurnal`) REFERENCES `jurnal_umum` (`id_jurnal`) ON DELETE CASCADE ON UPDATE CASCADE;
 
---
--- Constraints for table `employee_positions`
---
-ALTER TABLE `employee_positions`
-  ADD CONSTRAINT `fk_employee_positions_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
 
 --
 -- Constraints for table `jurnal_umum`

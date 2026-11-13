@@ -18,7 +18,7 @@ $loggedIn = is_array($user) && !empty($user['username']);
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css">
-<script>window.APP_NAME="AKUNCIHUY";<?php if($loggedIn): ?>window.CURRENT_USER=<?php echo json_encode($user,JSON_UNESCAPED_UNICODE);?>;<?php endif; ?></script>
+<script>window.APP_NAME="AKUNCIHUY";window.CSRF_TOKEN=<?php echo json_encode(auth_csrf_token(), JSON_UNESCAPED_UNICODE); ?>;<?php if($loggedIn): ?>window.CURRENT_USER=<?php echo json_encode($user,JSON_UNESCAPED_UNICODE);?>;<?php endif; ?></script>
 </head>
 <body>
 <?php if(!$loggedIn): ?>
@@ -69,7 +69,7 @@ document.getElementById('loginForm').addEventListener('submit', async e => {
   const err = document.getElementById('loginError');
   err.textContent = '';
   try {
-    const res = await fetch('api.php?action=login', {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'}, body:JSON.stringify({username:document.getElementById('loginUsername').value, password:document.getElementById('loginPassword').value})});
+    const res = await fetch('api.php?action=login', {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.CSRF_TOKEN||''}, body:JSON.stringify({username:document.getElementById('loginUsername').value, password:document.getElementById('loginPassword').value})});
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || 'Login gagal');
     location.reload();
@@ -81,7 +81,7 @@ document.getElementById('registerForm').addEventListener('submit',async e=>{
   e.preventDefault();const err=document.getElementById('registerError');err.textContent='';
   const payload={nama_lengkap:document.getElementById('registerName').value,username:document.getElementById('registerUsername').value,password:document.getElementById('registerPassword').value,password_confirmation:document.getElementById('registerPasswordConfirmation').value};
   if(payload.password!==payload.password_confirmation){err.textContent='Konfirmasi password tidak sama.';return;}
-  try{const res=await fetch('api.php?action=register',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Pendaftaran gagal');location.reload();}
+  try{const res=await fetch('api.php?action=register',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.CSRF_TOKEN||''},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Pendaftaran gagal');location.reload();}
   catch(e2){err.textContent=e2.message;}
 });
 </script>
@@ -175,7 +175,7 @@ document.getElementById('registerForm').addEventListener('submit',async e=>{
 <script>
 const hubApi = async (action, body = null) => {
  const options = body === null ? {headers:{'X-Requested-With':'XMLHttpRequest'}} : {
-  method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'}, body:JSON.stringify(body)
+  method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.CSRF_TOKEN||''}, body:JSON.stringify(body)
  };
  const response = await fetch('api.php?action='+encodeURIComponent(action), options);
  const data = await response.json().catch(()=>({}));
