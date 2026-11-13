@@ -403,9 +403,6 @@ function active_business_context(PDO $pdo): array {
     if (!$ctx) { unset($_SESSION['active_business_id']); out(['error' => 'Akses ke usaha ini tidak tersedia. Silakan pilih usaha kembali.'], 403); }
     return $ctx;
 }
-function require_business_manager(array $ctx): void {
-    if (!in_array($ctx['kode_role'], ['owner','admin'], true)) out(['error'=>'Akses ditolak. Owner atau Admin diperlukan.'],403);
-}
 function tenant_row(PDO $pdo, string $table, string $pk, int|string $id, int $businessId): ?array {
     $q=$pdo->prepare("SELECT * FROM `$table` WHERE `$pk`=? AND id_business=? LIMIT 1");
     $q->execute([$id,$businessId]); $r=$q->fetch(); return $r ?: null;
@@ -442,7 +439,9 @@ if ($action === 'my_permissions') {
 
 // Member management: only Owner/Admin can invite or create accounts.
 if (in_array($action,['members_list','invite_member','create_member_account','update_member_role','remove_member','member_permissions_get','member_permissions_save','reactivate_member'],true)) {
-    require_business_manager($ctx);
+    // Gate on permissions (owner bypasses via has_permission); members.manage is owner-only in the seed.
+    if (in_array($action,['members_list','member_permissions_get'],true)) require_permission($pdo,$ctx,'members.view');
+    else require_permission($pdo,$ctx,'members.manage');
     $u=auth_user();
     if (in_array($action,['invite_member','create_member_account','update_member_role','remove_member','member_permissions_save','reactivate_member'],true)) auth_require_csrf_header();
     $roleQuery=$pdo->query("SELECT id_role,kode_role,nama_role FROM roles WHERE kode_role IN ('owner','admin','karyawan') ORDER BY FIELD(kode_role,'owner','admin','karyawan')");
@@ -501,17 +500,29 @@ if (in_array($action,['members_list','invite_member','create_member_account','up
     if($action==='update_member_role') {
       $member=(int)($input['id_member']??0);$role=strv($input['role']??'');$position=strv($input['jabatan']??'');
       if(!isset($roleMap[$role]))out(['error'=>'Role tidak valid.'],422);
-      $q=$pdo->prepare("SELECT id_pengguna FROM business_members WHERE id_member=? AND id_business=?");$q->execute([$member,$businessId]);$memberUser=(int)$q->fetchColumn();
-      if(!$memberUser)out(['error'=>'Anggota tidak ditemukan.'],404);
+      $q=$pdo->prepare("SELECT bm.id_pengguna,r.kode_role FROM business_members bm JOIN roles r ON r.id_role=bm.id_role WHERE bm.id_member=? AND bm.id_business=?");
+      $q->execute([$member,$businessId]);$target=$q->fetch(PDO::FETCH_ASSOC);
+      if(!$target)out(['error'=>'Anggota tidak ditemukan.'],404);
+      $memberUser=(int)$target['id_pengguna'];$targetRole=$target['kode_role'];
       if($memberUser===(int)$u['id_pengguna'] && ($role!=='owner'||$ctx['kode_role']!=='owner'))out(['error'=>'Anda tidak dapat mengubah role akun sendiri.'],403);
       if($role==='owner' && $ctx['kode_role']!=='owner')out(['error'=>'Hanya Owner yang dapat menetapkan Owner.'],403);
-      if($role!=='owner') { $ownerCount=$pdo->prepare("SELECT COUNT(*) FROM business_members bm JOIN roles r ON r.id_role=bm.id_role WHERE bm.id_business=? AND bm.status_keanggotaan='aktif' AND r.kode_role='owner'");$ownerCount->execute([$businessId]);if((int)$ownerCount->fetchColumn()<=1 && $memberUser===(int)$u['id_pengguna'])out(['error'=>'Usaha harus memiliki minimal satu Owner.'],422); }
+      if($targetRole==='owner'){
+        if($ctx['kode_role']!=='owner')out(['error'=>'Hanya Owner yang dapat mengubah anggota ber-role Owner.'],403);
+        if($role!=='owner'){ $ownerCount=$pdo->prepare("SELECT COUNT(*) FROM business_members bm JOIN roles r ON r.id_role=bm.id_role WHERE bm.id_business=? AND bm.status_keanggotaan='aktif' AND r.kode_role='owner' AND bm.id_member<>?");$ownerCount->execute([$businessId,$member]);if((int)$ownerCount->fetchColumn()<1)out(['error'=>'Usaha harus memiliki minimal satu Owner.'],422); }
+      }
       $q=$pdo->prepare("UPDATE business_members SET id_role=?,jabatan=? WHERE id_member=? AND id_business=?");$q->execute([$roleMap[$role]['id_role'],$position!==''?$position:null,$member,$businessId]);out(['success'=>true]);
     }
     if($action==='remove_member') {
-      $member=(int)($input['id_member']??0);$q=$pdo->prepare("SELECT id_pengguna FROM business_members WHERE id_member=? AND id_business=?");$q->execute([$member,$businessId]);$memberUser=(int)$q->fetchColumn();
-      if(!$memberUser)out(['error'=>'Anggota tidak ditemukan.'],404);
+      $member=(int)($input['id_member']??0);
+      $q=$pdo->prepare("SELECT bm.id_pengguna,r.kode_role FROM business_members bm JOIN roles r ON r.id_role=bm.id_role WHERE bm.id_member=? AND bm.id_business=?");
+      $q->execute([$member,$businessId]);$target=$q->fetch(PDO::FETCH_ASSOC);
+      if(!$target)out(['error'=>'Anggota tidak ditemukan.'],404);
+      $memberUser=(int)$target['id_pengguna'];$targetRole=$target['kode_role'];
       if($memberUser===(int)$u['id_pengguna'])out(['error'=>'Owner tidak dapat menghapus dirinya sendiri dari usaha.'],422);
+      if($targetRole==='owner'){
+        if($ctx['kode_role']!=='owner')out(['error'=>'Hanya Owner yang dapat menonaktifkan anggota ber-role Owner.'],403);
+        $ownerCount=$pdo->prepare("SELECT COUNT(*) FROM business_members bm JOIN roles r ON r.id_role=bm.id_role WHERE bm.id_business=? AND bm.status_keanggotaan='aktif' AND r.kode_role='owner' AND bm.id_member<>?");$ownerCount->execute([$businessId,$member]);if((int)$ownerCount->fetchColumn()<1)out(['error'=>'Usaha harus memiliki minimal satu Owner.'],422);
+      }
       $q=$pdo->prepare("UPDATE business_members SET status_keanggotaan='nonaktif' WHERE id_member=? AND id_business=?");$q->execute([$member,$businessId]);out(['success'=>true]);
     }
     if($action==='reactivate_member') {
@@ -566,6 +577,7 @@ try {
     if(!isset($map[$type]))out(['error'=>'Jenis data tidak valid.'],400);
     [$table,$pk,$fields]=$map[$type];$vals=[];foreach($fields as $f)$vals[$f]=$input[$f]??null;
     foreach($vals as $f=>$v){if($v===null && in_array($f,['stok','harga_beli','harga_jual','status_aktif'],true))$vals[$f]=($f==='status_aktif'?1:0);}
+    if($type==='barang' && strv($vals['satuan'])==='')out(['error'=>'Satuan wajib diisi.'],422);
     if(strv($vals[$fields[0]])===''||strv($vals[$fields[1]])==='')out(['error'=>'Kode dan nama wajib diisi.'],422);
     foreach(['stok','harga_beli','harga_jual'] as $f)if(isset($vals[$f])&&$vals[$f]!==''&&(!is_numeric($vals[$f])||(float)$vals[$f]<0))out(['error'=>"Nilai $f tidak valid."],422);
     if($id){$check=tenant_row($pdo,$table,$pk,$id,$businessId);if(!$check)out(['error'=>'Data tidak ditemukan pada usaha aktif.'],404);$set=implode(',',array_map(fn($f)=>"`$f`=?",$fields));$q=$pdo->prepare("UPDATE `$table` SET $set WHERE `$pk`=? AND id_business=?");$q->execute([...array_values($vals),$id,$businessId]);}
@@ -585,7 +597,8 @@ try {
   case 'save_coa':
     $code=strv($input['kode_akun']??'');$old=strv($input['old_kode_akun']??'');$name=strv($input['nama_akun']??'');$group=strv($input['kelompok_akun']??'');$type=strv($input['jenis_akun']??'');$normal=strv($input['saldo_normal']??'Debit');
     if(!$code||!$name||!$group||!$type||!in_array($normal,['Debit','Kredit'],true))out(['error'=>'Lengkapi data akun dengan benar.'],422);
-    if($old){$q=$pdo->prepare('UPDATE coa SET kode_akun=?,nama_akun=?,kelompok_akun=?,jenis_akun=?,saldo_normal=?,saldo_referensi=?,keterangan=?,status_aktif=? WHERE id_business=? AND kode_akun=?');$q->execute([$code,$name,$group,$type,$normal,(float)($input['saldo_referensi']??0),strv($input['keterangan']??''),(int)($input['status_aktif']??1),$businessId,$old]);if(!$q->rowCount()&&!tenant_row($pdo,'coa','kode_akun',$old,$businessId))out(['error'=>'Akun tidak ditemukan pada usaha aktif.'],404);}
+    if(!in_array($group,['Aset','Liabilitas','Ekuitas','Pendapatan','HPP','Beban Operasional'],true))out(['error'=>'Kelompok akun tidak valid.'],422);
+    if($old){$cur=tenant_row($pdo,'coa','kode_akun',$old,$businessId);if(!$cur)out(['error'=>'Akun tidak ditemukan pada usaha aktif.'],404);$status=array_key_exists('status_aktif',$input)?(int)$input['status_aktif']:(int)$cur['status_aktif'];$q=$pdo->prepare('UPDATE coa SET kode_akun=?,nama_akun=?,kelompok_akun=?,jenis_akun=?,saldo_normal=?,saldo_referensi=?,keterangan=?,status_aktif=? WHERE id_business=? AND kode_akun=?');$q->execute([$code,$name,$group,$type,$normal,(float)($input['saldo_referensi']??0),strv($input['keterangan']??''),$status,$businessId,$old]);}
     else{$q=$pdo->prepare('INSERT INTO coa(id_business,kode_akun,nama_akun,kelompok_akun,jenis_akun,saldo_normal,saldo_referensi,keterangan,status_aktif) VALUES(?,?,?,?,?,?,?,?,?)');$q->execute([$businessId,$code,$name,$group,$type,$normal,(float)($input['saldo_referensi']??0),strv($input['keterangan']??''),(int)($input['status_aktif']??1)]);}out(['success'=>true]);
 
   case 'journals':
@@ -597,7 +610,16 @@ try {
     $debit=0;$credit=0;$clean=[];
     foreach($rows as $r){$code=strv($r['kode_akun']??'');$d=$r['debit']??0;$c=$r['kredit']??0;if(!$code||!is_numeric($d)||!is_numeric($c)||(float)$d<0||(float)$c<0||(((float)$d>0)===((float)$c>0)))out(['error'=>'Baris jurnal tidak valid.'],422);$q=$pdo->prepare('SELECT 1 FROM coa WHERE id_business=? AND kode_akun=? AND status_aktif=1');$q->execute([$businessId,$code]);if(!$q->fetchColumn())out(['error'=>"Akun $code tidak tersedia pada usaha aktif."],422);$debit+=(float)$d;$credit+=(float)$c;$clean[]=[$code,strv($r['keterangan']??''),(float)$d,(float)$c];}
     if(round($debit,2)!==round($credit,2))out(['error'=>'Total debit dan kredit harus seimbang.'],422);
-    $pdo->beginTransaction();$number='JU-'.date('Ymd-His').'-'.random_int(100,999);$q=$pdo->prepare("INSERT INTO jurnal_umum(id_business,nomor_jurnal,tanggal,keterangan,status) VALUES(?,?,?,?, 'Posted')");$q->execute([$businessId,$number,$date,$desc]);$jid=(int)$pdo->lastInsertId();$d=$pdo->prepare('INSERT INTO detail_jurnal(id_business,id_jurnal,nomor_baris,kode_akun,keterangan,debit,kredit) VALUES(?,?,?,?,?,?,?)');foreach($clean as $i=>$r)$d->execute([$businessId,$jid,$i+1,...$r]);$pdo->commit();out(['success'=>true,'nomor_jurnal'=>$number]);
+    for($attempt=0;$attempt<3;$attempt++){
+      $pdo->beginTransaction();
+      try {
+        $number='JU-'.date('Ymd-His').'-'.random_int(100,999);$q=$pdo->prepare("INSERT INTO jurnal_umum(id_business,nomor_jurnal,tanggal,keterangan,status) VALUES(?,?,?,?, 'Posted')");$q->execute([$businessId,$number,$date,$desc]);$jid=(int)$pdo->lastInsertId();$d=$pdo->prepare('INSERT INTO detail_jurnal(id_business,id_jurnal,nomor_baris,kode_akun,keterangan,debit,kredit) VALUES(?,?,?,?,?,?,?)');foreach($clean as $i=>$r)$d->execute([$businessId,$jid,$i+1,...$r]);$pdo->commit();out(['success'=>true,'nomor_jurnal'=>$number]);
+      } catch(PDOException $e){
+        if($pdo->inTransaction())$pdo->rollBack();
+        if((int)($e->errorInfo[1]??0)===1062){if($attempt<2)continue;out(['error'=>'Nomor jurnal bentrok. Silakan coba lagi.'],409);}
+        throw $e;
+      }
+    }
 
   case 'reports':
     $start=$_GET['start']??'2000-01-01';$end=$_GET['end']??date('Y-m-d');$q=$pdo->prepare("SELECT c.kode_akun,c.nama_akun,c.kelompok_akun,c.saldo_normal,c.saldo_referensi,COALESCE(SUM(d.debit),0) debit,COALESCE(SUM(d.kredit),0) kredit FROM coa c LEFT JOIN detail_jurnal d ON d.id_business=c.id_business AND d.kode_akun=c.kode_akun LEFT JOIN jurnal_umum j ON j.id_business=d.id_business AND j.id_jurnal=d.id_jurnal AND j.status='Posted' AND j.tanggal BETWEEN ? AND ? WHERE c.id_business=? GROUP BY c.id_business,c.kode_akun ORDER BY c.kode_akun");$q->execute([$start,$end,$businessId]);$rows=$q->fetchAll();$tot=['Aset'=>0,'Liabilitas'=>0,'Ekuitas'=>0,'Pendapatan'=>0,'HPP'=>0,'Beban Operasional'=>0];$trial=[];foreach($rows as $r){$net=(float)$r['debit']-(float)$r['kredit'];$bal=$r['saldo_normal']==='Debit'?$net:-$net;$trial[]=$r+['saldo'=>$bal];if(isset($tot[$r['kelompok_akun']]))$tot[$r['kelompok_akun']]+=$bal;}
@@ -605,11 +627,14 @@ try {
 
   case 'settings': out(['data'=>$ctx]);
   case 'save_settings':
-    $vals=[strv($input['nama_usaha']??''),strv($input['jenis_usaha']??''),strv($input['alamat']??''),strv($input['telepon']??''),strv($input['email']??''),strv($input['standar_akuntansi']??'SAK EMKM')];if($vals[0]==='')out(['error'=>'Nama usaha wajib diisi.'],422);$q=$pdo->prepare('UPDATE businesses SET nama_usaha=?,jenis_usaha=?,alamat=?,telepon=?,email=?,standar_akuntansi=? WHERE id_business=?');$q->execute([...$vals,$businessId]);out(['success'=>true]);
+    $cols=['nama_usaha','jenis_usaha','alamat','telepon','email','standar_akuntansi'];$sets=[];$vals=[];
+    foreach($cols as $c){ if(!array_key_exists($c,$input))continue; if($c==='nama_usaha' && strv($input[$c])==='')out(['error'=>'Nama usaha wajib diisi.'],422); $sets[]="`$c`=?";$vals[]=strv($input[$c]); }
+    if(!$sets)out(['error'=>'Tidak ada data pengaturan yang dikirim.'],422);
+    $q=$pdo->prepare('UPDATE businesses SET '.implode(',',$sets).' WHERE id_business=?');$q->execute([...$vals,$businessId]);out(['success'=>true]);
   default: out(['error'=>'Unknown action'],404);
  }
 } catch (Throwable $e) {
  if($pdo->inTransaction())$pdo->rollBack();
- if($e instanceof PDOException){$code=(int)($e->errorInfo[1]??0);if($code===1062)out(['error'=>'Kode sudah dipakai pada usaha ini.'],409);if($code===1451||$code===1452)out(['error'=>'Data masih terhubung dengan transaksi lain atau relasi tidak valid.'],409);error_log('PDOException: '.$e->getMessage());out(['error'=>'Terjadi kesalahan pada server. Silakan coba lagi.'],500);}
+ if($e instanceof PDOException){$code=(int)($e->errorInfo[1]??0);if($code===1062)out(['error'=>'Kode sudah dipakai pada usaha ini.'],409);if($code===1048)out(['error'=>'Ada kolom wajib yang belum diisi.'],422);if($code===1451||$code===1452)out(['error'=>'Data masih terhubung dengan transaksi lain atau relasi tidak valid.'],409);error_log('PDOException: '.$e->getMessage());out(['error'=>'Terjadi kesalahan pada server. Silakan coba lagi.'],500);}
  error_log('Throwable: '.$e->getMessage());out(['error'=>'Terjadi kesalahan pada server. Silakan coba lagi.'],500);
 }

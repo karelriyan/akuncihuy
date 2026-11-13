@@ -268,7 +268,7 @@ CREATE TABLE `detail_jurnal` (
   `keterangan` varchar(255) DEFAULT NULL,
   `debit` decimal(18,2) NOT NULL DEFAULT 0.00,
   `kredit` decimal(18,2) NOT NULL DEFAULT 0.00
-) ;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `detail_jurnal`
