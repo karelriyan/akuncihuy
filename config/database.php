@@ -4,7 +4,7 @@ declare(strict_types=1);
 // File credentials.php dibuat otomatis saat deploy dari GitHub Secrets dan tidak ikut git.
 $credentials = is_file(__DIR__ . '/credentials.php') ? require __DIR__ . '/credentials.php' : [];
 $host = $credentials['host'] ?? (getenv('DB_HOST') ?: '127.0.0.1');
-$db   = $credentials['db']   ?? (getenv('DB_NAME') ?: 'db_maju_jaya');
+$db   = $credentials['db']   ?? (getenv('DB_NAME') ?: 'akuncihuy');
 $user = $credentials['user'] ?? (getenv('DB_USER') ?: 'root');
 $pass = $credentials['pass'] ?? (getenv('DB_PASS') ?: ''); // Default XAMPP. Change this if your MySQL password is different.
 $charset = 'utf8mb4';

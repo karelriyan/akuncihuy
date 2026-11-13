@@ -1,0 +1,8 @@
+TAHAP 3 - MIGRASI TENANT DATABASE
+
+1. Backup database akuncihuy terlebih dahulu.
+2. Pastikan database yang dipilih bernama akuncihuy dan usaha id_business=1 adalah Fotokopi & ATK Maju Jaya.
+3. Import file 003_akuncihuy_tenant_migration.sql satu kali melalui phpMyAdmin.
+4. config/database.php pada paket ini sudah memakai default database akuncihuy.
+
+PENTING: Tahap ini baru menambahkan isolasi struktur database. API modul akuntansi belum diaktifkan; jangan membuka blokir endpoint lama sebelum seluruh query memakai business_id terverifikasi.
