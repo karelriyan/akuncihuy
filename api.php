@@ -565,6 +565,7 @@ if (in_array($action,['members_list','invite_member','create_member_account','up
     }
     if($action==='create_member_account') {
       $username=strv($input['username']??'');$name=strv($input['nama_lengkap']??'');$email=strv($input['email']??'');$password=(string)($input['password']??'');$role=strv($input['role']??'karyawan');$position=strv($input['jabatan']??'');
+      $idKaryawan=null;if(isset($input['id_karyawan'])&&$input['id_karyawan']!==''&&$input['id_karyawan']!==null){$idKaryawan=(int)$input['id_karyawan'];if($idKaryawan<=0)out(['error'=>'Data karyawan tidak valid.'],422);$q=$pdo->prepare("SELECT id_business FROM karyawan WHERE id_karyawan=? AND id_business=?");$q->execute([$idKaryawan,$businessId]);if(!$q->fetchColumn())out(['error'=>'Data karyawan tidak ditemukan pada usaha aktif.'],422);$q=$pdo->prepare("SELECT id_pengguna FROM pengguna WHERE id_karyawan=? LIMIT 1");$q->execute([$idKaryawan]);if($q->fetchColumn())out(['error'=>'Karyawan tersebut sudah tertaut ke akun lain.'],422);}
       if(!preg_match('/^[A-Za-z0-9_.-]{3,50}$/',$username))out(['error'=>'Username 3–50 karakter; gunakan huruf, angka, titik, garis bawah, atau strip.'],422);
       if($name==='')out(['error'=>'Nama lengkap wajib diisi.'],422);
       if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))out(['error'=>'Format email tidak valid.'],422);
@@ -574,7 +575,7 @@ if (in_array($action,['members_list','invite_member','create_member_account','up
       $q=$pdo->prepare("SELECT COUNT(*) FROM pengguna WHERE username=? OR (?<>'' AND email=?)");$q->execute([$username,$email,$email]);if((int)$q->fetchColumn()>0)out(['error'=>'Username atau email sudah digunakan.'],409);
       $pdo->beginTransaction();
       try {
-        $q=$pdo->prepare("INSERT INTO pengguna(username,password_hash,nama_lengkap,email,peran,status_aktif) VALUES(?,?,?,?, 'karyawan',1)");$q->execute([$username,password_hash($password,PASSWORD_DEFAULT),$name,$email!==''?$email:null]);$newUser=(int)$pdo->lastInsertId();
+        $q=$pdo->prepare("INSERT INTO pengguna(username,password_hash,nama_lengkap,email,peran,status_aktif,id_karyawan) VALUES(?,?,?,?, 'karyawan',1,?)");$q->execute([$username,password_hash($password,PASSWORD_DEFAULT),$name,$email!==''?$email:null,$idKaryawan]);$newUser=(int)$pdo->lastInsertId();
         $q=$pdo->prepare("INSERT INTO business_members(id_business,id_pengguna,id_role,status_keanggotaan,diundang_oleh,jabatan) VALUES(?,?,?,'aktif',?,?)");$q->execute([$businessId,$newUser,$roleMap[$role]['id_role'],$u['id_pengguna'],$position!==''?$position:null]);
         $pdo->commit();
         audit($pdo, $businessId, (int)$u['id_pengguna'], 'create_member_account', ['target' => 'pengguna', 'id' => $newUser, 'username' => $username, 'role' => $role]);
@@ -655,7 +656,10 @@ try {
   case 'list':
     $type=$_GET['type']??''; $map=['barang'=>['barang','id_barang'],'pelanggan'=>['pelanggan','id_pelanggan'],'pemasok'=>['pemasok','id_pemasok'],'karyawan'=>['karyawan','id_karyawan']];
     if(!isset($map[$type])) out(['error'=>'Jenis data tidak valid.'],400);
-    [$table,$pk]=$map[$type]; $q=$pdo->prepare("SELECT * FROM `$table` WHERE id_business=? ORDER BY `$pk` ASC");$q->execute([$businessId]);out(['data'=>$q->fetchAll()]);
+    [$table,$pk]=$map[$type];
+    if($type==='karyawan'){ $q=$pdo->prepare("SELECT k.*,p.username AS username_akun FROM karyawan k LEFT JOIN pengguna p ON p.id_karyawan=k.id_karyawan WHERE k.id_business=? ORDER BY k.id_karyawan ASC");$q->execute([$businessId]); }
+    else { $q=$pdo->prepare("SELECT * FROM `$table` WHERE id_business=? ORDER BY `$pk` ASC");$q->execute([$businessId]); }
+    out(['data'=>$q->fetchAll()]);
 
   case 'save':
     $type=strv($input['type']??'');$id=(int)($input['id']??0);
