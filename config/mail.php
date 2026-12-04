@@ -42,8 +42,8 @@ function app_base_url(): string {
     return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
 }
 
-/** Kirim HTTP POST JSON dengan Authorization Bearer. return: status 2xx? */
-function mail_http_json(string $url, string $apiKey, array $payload): bool {
+/** Kirim HTTP POST JSON dengan header autentikasi milik provider. return: status 2xx? */
+function mail_http_json(string $url, array $authHeaders, array $payload): bool {
     if (!function_exists('curl_init')) {
         error_log('mail_http_json: ekstensi curl tidak tersedia.');
         return false;
@@ -54,11 +54,7 @@ function mail_http_json(string $url, string $apiKey, array $payload): bool {
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 15,
         CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_HTTPHEADER => [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $apiKey,
-            'Accept: application/json',
-        ],
+        CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json', 'Accept: application/json'], $authHeaders),
         CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
     ]);
     $resp = curl_exec($ch);
@@ -102,7 +98,7 @@ function kirim_email_verifikasi(string $email, string $nama, string $tautan): bo
             'htmlContent' => $html,
             'textContent' => $text,
         ];
-        return mail_http_json('https://api.brevo.com/v3/smtp/email', $cfg['api_key'], $payload);
+        return mail_http_json('https://api.brevo.com/v3/smtp/email', ['api-key: ' . $cfg['api_key']], $payload);
     }
 
     if ($cfg['provider'] === 'resend') {
@@ -116,7 +112,7 @@ function kirim_email_verifikasi(string $email, string $nama, string $tautan): bo
             'html' => $html,
             'text' => $text,
         ];
-        return mail_http_json('https://api.resend.com/emails', $cfg['api_key'], $payload);
+        return mail_http_json('https://api.resend.com/emails', ['Authorization: Bearer ' . $cfg['api_key']], $payload);
     }
 
     error_log('mail_load: provider tidak dikenal: ' . $cfg['provider']);
