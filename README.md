@@ -1,31 +1,50 @@
-# MAJU JAYA — Accounting Information System
+# Akuncihuy — Sistem Informasi Akuntansi UKM
 
-A PHP + MySQL accounting website for Fotokopi & ATK Maju Jaya.
+Aplikasi akuntansi PHP + MySQL multi-usaha untuk UMKM Indonesia (jasa, dagang, manufaktur).
 
-## Requirements
-- XAMPP (Apache + MySQL)
-- PHP 8.0+
+## Kebutuhan
+- PHP 8.0+ (ekstensi `pdo_mysql`, `curl`, `mbstring`)
 - MySQL 5.7+ / MariaDB
-- Modern browser
+- Browser modern
 
-## Installation
-1. Extract the `maju_jaya_accounting` folder into `C:\xampp\htdocs\`.
-2. Open XAMPP and start **Apache** and **MySQL**.
-3. Open `http://localhost/phpmyadmin`.
-4. Choose **Import**, select `database.sql` from this folder, and import it.
-5. If your MySQL username/password is different from the XAMPP default, update `config/database.php`.
-6. Open `http://localhost/maju_jaya_accounting/`.
+## Instalasi lokal
+1. Salin folder proyek ke `C:\xampp\htdocs\akuncihuy`.
+2. Jalankan **Apache** dan **MySQL** di XAMPP.
+3. Buka `http://localhost/phpmyadmin`, pilih database, tab **Import**, pilih `database.sql`.
+4. Sesuaikan kredensial di `config/credentials.php` (atau biarkan default XAMPP).
+5. Buka `http://localhost/akuncihuy/`.
 
-## Included modules
-- Dashboard and financial overview
-- Chart of Accounts (22 accounts imported from the provided workbook)
-- Product, Customer, Supplier, and Employee master data (CRUD)
-- Financial Reports: Income Statement, Statement of Financial Position, Trial Balance
-- Journal entry creation with debit/credit balance validation
-- Business profile settings
+## Modul
+- **Dashboard** — ringkasan aset, liabilitas, ekuitas, laba bersih, grafik pendapatan/beban.
+- **Master Data** (satu halaman, banyak tab): Akun Akuntansi, Produk/Barang, Pemasok, Pelanggan,
+  Satuan, Metode Pembayaran, Rekening Kas/Bank, Pajak, Periode Akuntansi, Saldo Awal, plus tab
+  khusus sesuai jenis usaha — Jasa (Jenis Jasa), Dagang (Gudang), Manufaktur (Bahan Baku, BOM, Mesin).
+- **Transaksi** — penjualan, pembelian, pengeluaran, penerimaan beserta rincian barang.
+- **Validasi** — setujui/tolak transaksi draft; persetujuan otomatis membentuk jurnal dari aturan pemetaan akun.
+- **Jurnal Umum** — entri manual dengan validasi debit = kredit.
+- **Buku Besar** — mutasi per akun dengan saldo berjalan.
+- **Laporan Keuangan** — laba rugi, posisi keuangan, neraca saldo.
+- **Pengaturan** — profil usaha, pemetaan akun, template COA per jenis usaha, anggota, log aktivitas.
 
-## Notes
-- The imported COA `saldo_referensi` values are reference values from the workbook. They are not automatically posted as opening journal entries.
-- Before any journal is posted, the financial report summary displays the imported reference balances.
-- Once journal entries are posted, the reports calculate from journal details.
-- This is a local academic/demo application. Before production deployment, add authentication, role-based authorization, CSRF protection, audit logs, backups, and server hardening.
+## Akuntansi
+- COA memakai kode 4 digit: digit pertama = kelompok (1 Aset, 2 Liabilitas, 3 Ekuitas,
+  4 Pendapatan, 5 HPP/Biaya Produksi, 6 Beban Operasional).
+- **Saldo awal tidak diisi di COA.** Semua akun dibuat dengan saldo 0; saldo awal diisi di tab
+  **Saldo Awal** per tahun dan wajib seimbang (total debit = total kredit).
+- Template COA otomatis dimuat saat membuat usaha baru sesuai kategori (jasa/dagang/manufaktur),
+  atau bisa diterapkan menyusul dari Pengaturan → Template COA.
+
+## Autentikasi
+- Login dengan **username atau email** + password.
+- **Verifikasi email** lewat tautan sekali pakai (berlaku 24 jam). Pengiriman memakai HTTP API
+  (Brevo/Resend), bukan SMTP, karena hosting gratis memblokir port SMTP.
+- **Login Google** (OAuth 2.0 authorization code) — tombol muncul otomatis bila kredensial diisi.
+- Sesi, CSRF token per sesi, rate limit login, RBAC per usaha, dan audit log.
+
+Konfigurasi dibaca berurutan: `config/*.credentials.php` → variabel lingkungan → default.
+Berkas kredensial dibuat otomatis oleh workflow deploy dari GitHub Secrets dan tidak masuk git.
+
+## Deploy
+Panduan klik-per-klik: `docs/CARA-DEPLOY-INFINITYFREE.md`.
+Push ke `main` memicu lint PHP lalu upload FTP ke `htdocs/`.
+

@@ -14,11 +14,11 @@ $loggedIn = is_array($user) && !empty($user['username']);
 <html lang="id" data-theme="light">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Akuncihuy | Accounting Information System</title>
+<title>Akuncihuy | Sistem Informasi Akuntansi</title>
 <script>try{var t=localStorage.getItem('akuncihuy:theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=8.0">
 <script>window.APP_NAME="AKUNCIHUY";window.CSRF_TOKEN=<?php echo json_encode(auth_csrf_token(), JSON_UNESCAPED_UNICODE); ?>;<?php if($loggedIn): ?>window.CURRENT_USER=<?php echo json_encode($user,JSON_UNESCAPED_UNICODE);?>;<?php endif; ?></script>
 </head>
 <body>
@@ -44,15 +44,25 @@ $loggedIn = is_array($user) && !empty($user['username']);
     </div>
     <form id="loginForm" novalidate>
       <div id="loginError" class="error-banner" role="alert"></div>
+      <p id="mailNote" class="muted" style="display:none; font-size: var(--fs-sm); margin: 0 0 var(--sp-3);">Verifikasi email belum aktif di server ini. Kamu mungkin tidak menerima tautan verifikasi.</p>
       <div class="field">
-        <label for="loginUsername">Username</label>
-        <input id="loginUsername" name="username" type="text" autocomplete="username" required autofocus>
+        <label for="loginUsername">Username atau Email</label>
+        <input id="loginUsername" name="login" type="text" autocomplete="username" required autofocus>
       </div>
       <div class="field">
         <label for="loginPassword">Password</label>
         <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
       </div>
+      <div id="verifyResendWrap" style="display:none; margin-bottom: var(--sp-3);">
+        <p class="muted" style="font-size: var(--fs-sm); margin: 0 0 var(--sp-2);">Kamu tidak bisa masuk karena email belum diverifikasi. Kirim ulang tautan verifikasi ke email kamu:</p>
+        <div class="field"><label for="verifyResendEmail">Email</label><input id="verifyResendEmail" type="email" autocomplete="email" placeholder="email@contoh.com"></div>
+        <button type="button" class="btn btn-outline btn-block" id="verifyResendBtn">Kirim ulang email verifikasi</button>
+      </div>
       <button class="btn btn-primary btn-block" type="submit">Masuk</button>
+      <div id="googleDivider" class="options-row" style="margin-top: var(--sp-3); justify-content: center; align-items: center; gap: var(--sp-3); display:none;">
+        <span class="muted" style="font-size: var(--fs-sm);">atau</span>
+      </div>
+      <a class="btn btn-outline btn-block" id="googleLoginBtn" href="google.php?action=start" style="display:none; margin-top: var(--sp-2);">Masuk dengan Google</a>
     </form>
     <div id="registerPrompt" class="options-row" style="margin-top: var(--sp-4); justify-content: center;">
       <span class="muted" style="font-size: var(--fs-sm);">Belum punya akun?</span>
@@ -61,8 +71,10 @@ $loggedIn = is_array($user) && !empty($user['username']);
     <form id="registerForm" style="display:none; margin-top: var(--sp-4);">
       <h2 class="brand-word" style="font-size: var(--fs-lg); margin: 0 0 var(--sp-4);">Buat Akun Akuncihuy</h2>
       <div id="registerError" class="error-banner" role="alert"></div>
+      <div id="registerNotice" class="error-banner" role="status" style="display:none;"></div>
       <div class="field"><label for="registerName">Nama Lengkap</label><input name="nama_lengkap" id="registerName" maxlength="150" required></div>
       <div class="field"><label for="registerUsername">Username</label><input name="username" id="registerUsername" minlength="3" maxlength="50" autocomplete="username" required><small class="muted"></small></div>
+      <div class="field"><label for="registerEmail">Email</label><input name="email" id="registerEmail" type="email" autocomplete="email" maxlength="150" required></div>
       <div class="field"><label for="registerPassword">Password</label><input name="password" id="registerPassword" type="password" minlength="8" autocomplete="new-password" required></div>
       <div class="field"><label for="registerPasswordConfirmation">Ulangi Password</label><input name="password_confirmation" id="registerPasswordConfirmation" type="password" minlength="8" autocomplete="new-password" required></div>
       <button class="btn btn-primary btn-block" type="submit">Daftar</button>
@@ -73,24 +85,84 @@ $loggedIn = is_array($user) && !empty($user['username']);
   </section>
 </main>
 <script>
+// Muat konfigurasi auth publik: tampilkan/sembunyikan tombol Google & catatan verifikasi email.
+(async function initAuthConfig(){
+  try {
+    const res = await fetch('api.php?action=auth_config');
+    const cfg = await res.json();
+    if (cfg && cfg.google_enabled) {
+      document.getElementById('googleLoginBtn').style.display = 'flex';
+      document.getElementById('googleDivider').style.display = 'flex';
+    }
+    if (cfg && cfg.mail_configured === false) {
+      document.getElementById('mailNote').style.display = 'block';
+    }
+  } catch (e) {}
+})();
+function showVerifyResend(hint){
+  const wrap = document.getElementById('verifyResendWrap');
+  const input = document.getElementById('verifyResendEmail');
+  if (/@/.test(hint || '')) input.value = hint;
+  wrap.style.display = 'block';
+  return input;
+}
 document.getElementById('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const err = document.getElementById('loginError');
   err.textContent = '';
+  document.getElementById('verifyResendWrap').style.display = 'none';
   try {
-    const res = await fetch('api.php?action=login', {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.CSRF_TOKEN||''}, body:JSON.stringify({username:document.getElementById('loginUsername').value, password:document.getElementById('loginPassword').value})});
+    const res = await fetch('api.php?action=login', {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.CSRF_TOKEN||''}, body:JSON.stringify({login:document.getElementById('loginUsername').value, password:document.getElementById('loginPassword').value})});
     const data = await res.json();
-    if (!res.ok || data.error) throw new Error(data.error || 'Login gagal');
+    if (!res.ok || data.error) {
+      // 403 dengan needs_verification: tampilkan pesan + tombol kirim ulang verifikasi.
+      if (res.status === 403 && data.needs_verification) {
+        err.textContent = data.error || 'Email belum diverifikasi.';
+        showVerifyResend(document.getElementById('loginUsername').value);
+        return;
+      }
+      throw new Error(data.error || 'Login gagal');
+    }
     location.reload();
   } catch (e2) { err.textContent = e2.message; }
+});
+document.getElementById('verifyResendBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('verifyResendBtn');
+  const emailInput = document.getElementById('verifyResendEmail');
+  const err = document.getElementById('loginError');
+  err.textContent = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.value)) {
+    err.textContent = 'Masukkan alamat email yang valid untuk mengirim ulang verifikasi.';
+    emailInput.focus(); return;
+  }
+  btn.disabled = true; btn.textContent = 'Mengirim…';
+  try {
+    const res = await fetch('api.php?action=resend_verification', {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.CSRF_TOKEN||''}, body:JSON.stringify({email:emailInput.value})});
+    const data = await res.json();
+    err.textContent = (data && data.message) || (data && data.error) || 'Permintaan kirim ulang sudah diproses.';
+  } catch (e2) { err.textContent = e2.message || 'Gagal mengirim ulang. Coba lagi.'; }
+  finally { btn.disabled = false; btn.textContent = 'Kirim ulang email verifikasi'; }
 });
 document.getElementById('showRegister').addEventListener('click',()=>{document.getElementById('loginForm').style.display='none';document.getElementById('registerPrompt').style.display='none';document.getElementById('registerForm').style.display='block';document.getElementById('registerName').focus()});
 document.getElementById('showLogin').addEventListener('click',()=>{document.getElementById('registerForm').style.display='none';document.getElementById('loginForm').style.display='block';document.getElementById('registerPrompt').style.display='flex'});
 document.getElementById('registerForm').addEventListener('submit',async e=>{
-  e.preventDefault();const err=document.getElementById('registerError');err.textContent='';
-  const payload={nama_lengkap:document.getElementById('registerName').value,username:document.getElementById('registerUsername').value,password:document.getElementById('registerPassword').value,password_confirmation:document.getElementById('registerPasswordConfirmation').value};
+  e.preventDefault();
+  const err=document.getElementById('registerError');err.textContent='';
+  const notice=document.getElementById('registerNotice');notice.style.display='none';
+  const payload={nama_lengkap:document.getElementById('registerName').value,username:document.getElementById('registerUsername').value,email:document.getElementById('registerEmail').value,password:document.getElementById('registerPassword').value,password_confirmation:document.getElementById('registerPasswordConfirmation').value};
   if(payload.password!==payload.password_confirmation){err.textContent='Konfirmasi password tidak sama.';return;}
-  try{const res=await fetch('api.php?action=register',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.CSRF_TOKEN||''},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Pendaftaran gagal');location.reload();}
+  try{
+    const res=await fetch('api.php?action=register',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.CSRF_TOKEN||''},body:JSON.stringify(payload)});
+    const data=await res.json();
+    if(!res.ok || data.error)throw new Error(data.error||'Pendaftaran gagal');
+    // Sukses daftar (201): tampilkan pesan cek email, lalu kembali ke form login. Tanpa auto-login / reload.
+    notice.style.display='block';
+    notice.textContent='Cek email kamu untuk tautan verifikasi';
+    document.getElementById('registerForm').style.display='none';
+    document.getElementById('loginForm').style.display='block';
+    document.getElementById('registerPrompt').style.display='flex';
+    document.getElementById('loginUsername').focus();
+  }
   catch(e2){err.textContent=e2.message;}
 });
 </script>
@@ -124,7 +196,7 @@ document.getElementById('registerForm').addEventListener('submit',async e=>{
       <div id="businessList"><div class="empty-state"><p>Memuat daftar usaha…</p></div></div>
     </div>
   </main>
-  <footer class="page-footer"><span>Akuncihuy · SAK EMKM</span><span>Accounting Information System</span></footer>
+  <footer class="page-footer"><span>Akuncihuy · SAK EMKM</span><span>Sistem Informasi Akuntansi</span></footer>
 </div>
 <div class="modal-layer" id="hubConfirmModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="hubConfirmTitle" tabindex="-1">
@@ -270,23 +342,19 @@ loadInvitations();loadBusinesses();
     </div>
     <nav class="sidebar-nav" aria-label="Menu utama">
       <button class="nav-item active" data-page="dashboard"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M9.5 20v-5.5h5V20"/></svg><span>Dashboard</span></button>
+      <button class="nav-item" data-page="master"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 4l8 3.5-8 3.5z"/><path d="M4 12.5 12 16l8-3.5M4 17l8 3.5 8-3.5"/></svg><span>Master Data</span></button>
+      <button class="nav-item" data-page="transaksi"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11M4 7l3-3M4 7l3 3"/><path d="M20 17H9M20 17l-3-3M20 17l-3 3"/></svg><span>Transaksi</span></button>
+      <button class="nav-item" data-page="validasi"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Validasi</span></button>
       <button class="nav-item" data-page="journal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l4 4V20.5H6z"/><path d="M9 9h7M9 12.5h7M9 16h4"/></svg><span>Jurnal Umum</span></button>
-      <button class="nav-item" data-page="coa"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h13"/><circle cx="18" cy="12" r="1.6"/></svg><span>Chart of Accounts</span></button>
+      <button class="nav-item" data-page="buku_besar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h11a2 2 0 0 1 2 2V20.5H7a2 2 0 0 1-2-2z"/><path d="M7 20.5a2 2 0 0 0 2-2V5.5"/><path d="M10.5 8h4M10.5 12h4"/></svg><span>Buku Besar</span></button>
       <button class="nav-item" data-page="reports"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5h16"/><path d="M7 19.5V11M12 19.5V5.5M17 19.5v-6"/></svg><span>Laporan Keuangan</span></button>
-      <button type="button" class="nav-item nav-parent" id="masterToggle" aria-expanded="true" aria-controls="masterSub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 4l8 3.5-8 3.5z"/><path d="M4 12.5 12 16l8-3.5M4 17l8 3.5 8-3.5"/></svg><span>Master Data</span><svg class="chev" id="masterChevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="submenu open" id="masterSub">
-        <button class="sub-item" data-page="barang">Produk</button>
-        <button class="sub-item" data-page="pelanggan">Pelanggan</button>
-        <button class="sub-item" data-page="pemasok">Pemasok</button>
-        <button class="sub-item" data-page="karyawan">Karyawan</button>
-      </div>
       <button class="nav-item" data-page="members" id="membersNav" style="display:none"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 19.5c0-2.2-.8-3.9-2-5"/></svg><span>Anggota Usaha</span></button>
       <button class="nav-item" data-page="settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.5l1.9 1.1M17.2 15.4l1.9 1.1M4.9 16.5l1.9-1.1M17.2 8.6l1.9-1.1"/></svg><span>Pengaturan</span></button>
     </nav>
     <div class="sidebar-foot">
       <div class="user-card">
         <span class="avatar" id="sidebarAvatar">A</span>
-        <span class="user-meta"><strong id="sidebarName">Administrator</strong><small id="sidebarRole">System Admin</small></span>
+        <span class="user-meta"><strong id="sidebarName">Administrator</strong><small id="sidebarRole">Administrator</small></span>
       </div>
       <button type="button" class="btn btn-ghost btn-block" id="logoutBtn">Keluar</button>
     </div>
@@ -299,6 +367,7 @@ loadInvitations();loadBusinesses();
         <h1 id="pageTitle">Dashboard</h1>
       </div>
       <div class="topbar-actions">
+        <span class="badge blue" id="activeBusinessName" style="display:none"></span>
         <button type="button" class="btn btn-outline btn-sm" id="switchBusinessBtn">↔ Ganti Usaha</button>
         <button type="button" class="icon-action" id="themeToggle" aria-label="Ganti tema terang atau gelap" aria-pressed="false">
           <svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
@@ -306,12 +375,12 @@ loadInvitations();loadBusinesses();
         </button>
         <div class="user-chip">
           <span class="avatar" id="topAvatar">A</span>
-          <span class="user-meta"><strong id="topName">Administrator</strong><small id="topRole">Admin account</small></span>
+          <span class="user-meta"><strong id="topName">Administrator</strong><small id="topRole">Akun Admin</small></span>
         </div>
       </div>
     </header>
-    <main class="content" id="pageContent"><div class="loading-state">Loading your accounting workspace…</div></main>
-    <footer class="page-footer"><span>© 2026 Akuncihuy</span><span>Accounting Information System <b>•</b> SAK EMKM</span></footer>
+    <main class="content" id="pageContent"><div class="loading-state">Memuat ruang kerja akuntansi kamu…</div></main>
+    <footer class="page-footer"><span>© 2026 Akuncihuy</span><span>Sistem Informasi Akuntansi <b>•</b> SAK EMKM</span></footer>
   </div>
 </div>
 <div class="modal-layer" id="modalLayer">
@@ -322,7 +391,7 @@ loadInvitations();loadBusinesses();
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="assets/app.js?v=7.1"></script>
+<script src="assets/app.js?v=8.0"></script>
 <?php endif; ?>
 <?php endif; ?>
 <script>

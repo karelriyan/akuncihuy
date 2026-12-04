@@ -16,6 +16,8 @@ function auth_user(): ?array {
         'nama_lengkap' => $_SESSION['nama_lengkap'] ?? '',
         'peran' => $_SESSION['peran'] ?? 'karyawan',
         'id_karyawan' => $_SESSION['id_karyawan'] ?? null,
+        'email' => $_SESSION['email'] ?? null,
+        'email_verified_at' => $_SESSION['email_verified_at'] ?? null,
     ];
 }
 

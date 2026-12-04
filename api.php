@@ -3,6 +3,8 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 require __DIR__ . '/config/database.php';
 require __DIR__ . '/config/auth.php';
+require __DIR__ . '/config/mail.php';
+require __DIR__ . '/config/google.php';
 
 function out($data, int $code=200): void {
     http_response_code($code); echo json_encode($data, JSON_UNESCAPED_UNICODE); exit;
@@ -141,6 +143,100 @@ function coa_template_for_sector(string $sector): array {
     ];
     return array_merge($base, $templates[$sector] ?? $templates['Lainnya']);
 }
+
+/**
+ * Metadata master data untuk action list/save/delete.
+ * Setiap tipe: tabel, primary key, daftar kolom yang boleh diisi, kolom wajib,
+ * kolom numerik (wajib >= 0), dan kolom kode (untuk pesan unik). Pelanggan &
+ * pemasok dapat membawa nama_kontak (opsional, null diisi dari nama).
+ */
+function master_meta(string $type): ?array {
+    $map = [
+        'barang' => ['table'=>'barang','pk'=>'id_barang','fields'=>['kode_barang','nama_barang','kategori','satuan','stok','harga_beli','harga_jual','id_gudang','status_aktif'],'required'=>['kode_barang','nama_barang','satuan'],'numeric'=>['stok','harga_beli','harga_jual']],
+        'pelanggan' => ['table'=>'pelanggan','pk'=>'id_pelanggan','fields'=>['kode_pelanggan','nama_pelanggan','no_telepon','email','alamat','nama_kontak','status_aktif'],'required'=>['kode_pelanggan','nama_pelanggan'],'numeric'=>[]],
+        'pemasok' => ['table'=>'pemasok','pk'=>'id_pemasok','fields'=>['kode_pemasok','nama_pemasok','no_telepon','email','alamat','nama_kontak','status_aktif'],'required'=>['kode_pemasok','nama_pemasok'],'numeric'=>[]],
+        'karyawan' => ['table'=>'karyawan','pk'=>'id_karyawan','fields'=>['kode_karyawan','nama_karyawan','jabatan','no_telepon','alamat','status_aktif'],'required'=>['kode_karyawan','nama_karyawan'],'numeric'=>[]],
+        'satuan' => ['table'=>'satuan','pk'=>'id_satuan','fields'=>['kode_satuan','nama_satuan','keterangan','status_aktif'],'required'=>['kode_satuan','nama_satuan'],'numeric'=>[]],
+        'metode_pembayaran' => ['table'=>'metode_pembayaran','pk'=>'id_metode','fields'=>['kode_metode','nama_metode','kode_akun','status_aktif'],'required'=>['kode_metode','nama_metode'],'numeric'=>[]],
+        'rekening_bank' => ['table'=>'rekening_bank','pk'=>'id_rekening','fields'=>['nama_rekening','nomor_referensi','kode_akun','status_aktif'],'required'=>['nama_rekening'],'numeric'=>[]],
+        'pajak' => ['table'=>'pajak','pk'=>'id_pajak','fields'=>['kode_pajak','nama_pajak','tarif','kode_akun','status_aktif'],'required'=>['kode_pajak','nama_pajak'],'numeric'=>['tarif']],
+        'periode_akuntansi' => ['table'=>'periode_akuntansi','pk'=>'id_periode','fields'=>['tahun','tanggal_mulai','tanggal_selesai','status'],'required'=>['tahun'],'numeric'=>[]],
+        'jenis_jasa' => ['table'=>'jenis_jasa','pk'=>'id_jasa','fields'=>['kode_jasa','nama_jasa','kategori','tarif','satuan_tarif','periode_berlaku','status_aktif'],'required'=>['kode_jasa','nama_jasa'],'numeric'=>['tarif']],
+        'gudang' => ['table'=>'gudang','pk'=>'id_gudang','fields'=>['kode_gudang','nama_gudang','lokasi','status_aktif'],'required'=>['kode_gudang','nama_gudang'],'numeric'=>[]],
+        'bahan_baku' => ['table'=>'bahan_baku','pk'=>'id_bahan','fields'=>['kode_bahan','nama_bahan','kategori','satuan','stok','harga_beli','status_aktif'],'required'=>['kode_bahan','nama_bahan'],'numeric'=>['stok','harga_beli']],
+        'mesin' => ['table'=>'mesin','pk'=>'id_mesin','fields'=>['kode_mesin','nama_mesin','kapasitas','status_aktif'],'required'=>['kode_mesin','nama_mesin'],'numeric'=>['kapasitas']],
+        'pusat_biaya' => ['table'=>'pusat_biaya','pk'=>'id_pusat_biaya','fields'=>['kode_pusat','nama_pusat','status_aktif'],'required'=>['kode_pusat','nama_pusat'],'numeric'=>[]],
+        'bom' => ['table'=>'bom','pk'=>'id_bom','fields'=>['id_barang','id_bahan','kuantitas'],'required'=>['id_barang','id_bahan'],'numeric'=>['kuantitas']],
+    ];
+    return $map[$type] ?? null;
+}
+
+/**
+ * Template COA per kategori usaha (jasa/dagang/manufaktur).
+ * Struktur kode 4 digit: digit pertama = kelompok (1 Aset, 2 Liabilitas,
+ * 3 Ekuitas, 4 Pendapatan, 5 HPP/Biaya Produksi, 6 Beban Operasional) —
+ * konsisten dengan enum kelompok_akun yang sudah dipakai tabel coa.
+ */
+function coa_template_for_kategori(string $kategori): array {
+    $templates = [
+        'jasa' => [
+            ['1100','Kas','Aset','Aset Lancar','Debit'],
+            ['1200','Bank','Aset','Aset Lancar','Debit'],
+            ['1300','Piutang Usaha','Aset','Aset Lancar','Debit'],
+            ['1400','Peralatan Kerja','Aset','Aset Tetap','Debit'],
+            ['2100','Utang Usaha','Liabilitas','Liabilitas Lancar','Kredit'],
+            ['3100','Modal Pemilik','Ekuitas','Ekuitas','Kredit'],
+            ['4100','Pendapatan Jasa','Pendapatan','Pendapatan','Kredit'],
+            ['6100','Beban Gaji','Beban Operasional','Beban Operasional','Debit'],
+            ['6200','Beban Transportasi','Beban Operasional','Beban Operasional','Debit'],
+            ['6300','Beban Sewa','Beban Operasional','Beban Operasional','Debit'],
+            ['6400','Beban Internet dan Komunikasi','Beban Operasional','Beban Operasional','Debit'],
+        ],
+        'dagang' => [
+            ['1100','Kas','Aset','Aset Lancar','Debit'],
+            ['1200','Bank','Aset','Aset Lancar','Debit'],
+            ['1300','Persediaan Barang Dagang','Aset','Aset Lancar','Debit'],
+            ['1400','Peralatan Toko','Aset','Aset Tetap','Debit'],
+            ['2100','Utang Usaha','Liabilitas','Liabilitas Lancar','Kredit'],
+            ['3100','Modal Pemilik','Ekuitas','Ekuitas','Kredit'],
+            ['4100','Pendapatan Penjualan','Pendapatan','Pendapatan','Kredit'],
+            ['5100','Harga Pokok Penjualan','HPP','HPP','Debit'],
+            ['6100','Beban Gaji','Beban Operasional','Beban Operasional','Debit'],
+            ['6200','Beban Sewa','Beban Operasional','Beban Operasional','Debit'],
+            ['6300','Beban Listrik dan Air','Beban Operasional','Beban Operasional','Debit'],
+        ],
+        'manufaktur' => [
+            ['1100','Kas','Aset','Aset Lancar','Debit'],
+            ['1200','Bank','Aset','Aset Lancar','Debit'],
+            ['1300','Persediaan Bahan Baku','Aset','Aset Lancar','Debit'],
+            ['1400','Barang Dalam Proses','Aset','Aset Lancar','Debit'],
+            ['1500','Persediaan Barang Jadi','Aset','Aset Lancar','Debit'],
+            ['1600','Mesin dan Peralatan Produksi','Aset','Aset Tetap','Debit'],
+            ['2100','Utang Usaha','Liabilitas','Liabilitas Lancar','Kredit'],
+            ['3100','Modal Pemilik','Ekuitas','Ekuitas','Kredit'],
+            ['4100','Pendapatan Penjualan Produk','Pendapatan','Pendapatan','Kredit'],
+            ['5100','Harga Pokok Produksi dan Penjualan','HPP','HPP','Debit'],
+            ['6100','Beban Tenaga Kerja Langsung','Beban Operasional','Beban Operasional','Debit'],
+            ['6200','Beban Overhead Pabrik','Beban Operasional','Beban Operasional','Debit'],
+        ],
+    ];
+    return $templates[$kategori] ?? [];
+}
+
+/**
+ * Buat nomor transaksi TRX-YYYYMMDD-XXX dengan retry saat bentrok.
+ * Dipanggil di dalam transaksi DB; cek keberadaan nomor sebelum insert.
+ */
+function next_transaction_number(PDO $pdo, int $businessId, string $tanggal): string {
+    $prefix = 'TRX-' . str_replace('-', '', $tanggal) . '-';
+    for ($attempt = 0; $attempt < 10; $attempt++) {
+        $nomor = $prefix . str_pad((string)random_int(1, 999), 3, '0', STR_PAD_LEFT);
+        $q = $pdo->prepare('SELECT 1 FROM transaksi WHERE id_business = ? AND nomor_transaksi = ? LIMIT 1');
+        $q->execute([$businessId, $nomor]);
+        if (!$q->fetchColumn()) return $nomor;
+    }
+    throw new RuntimeException('Gagal membuat nomor transaksi yang unik.');
+}
 $action = $_GET['action'] ?? '';
 $input = body();
 
@@ -157,47 +253,78 @@ if ($action === 'register') {
     throttle_check($pdo, $regKey);
     $name = strv($input['nama_lengkap'] ?? '');
     $username = strv($input['username'] ?? '');
+    $email = strtolower(strv($input['email'] ?? ''));
     $password = (string)($input['password'] ?? '');
     $confirmation = (string)($input['password_confirmation'] ?? '');
     if ($name === '' || mb_strlen($name) > 150) out(['error' => 'Nama lengkap wajib diisi (maksimal 150 karakter).'], 422);
     if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/', $username)) out(['error' => 'Username harus 3–50 karakter dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.'], 422);
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) out(['error' => 'Email wajib diisi dengan format yang valid.'], 422);
+    if (mb_strlen($email) > 150) out(['error' => 'Email maksimal 150 karakter.'], 422);
     if (strlen($password) < 8) out(['error' => 'Password minimal 8 karakter.'], 422);
     if (!hash_equals($password, $confirmation)) out(['error' => 'Konfirmasi password tidak sama.'], 422);
     $check = $pdo->prepare('SELECT id_pengguna FROM pengguna WHERE BINARY username = BINARY ? LIMIT 1');
     $check->execute([$username]);
     if ($check->fetch()) { throttle_fail($pdo, $regKey); out(['error' => 'Username tersebut sudah digunakan. Coba variasi lain.'], 409); }
+    $check = $pdo->prepare('SELECT id_pengguna FROM pengguna WHERE email = ? LIMIT 1');
+    $check->execute([$email]);
+    if ($check->fetch()) { throttle_fail($pdo, $regKey); out(['error' => 'Email tersebut sudah terdaftar. Silakan masuk atau gunakan email lain.'], 409); }
+
+    // Verifikasi email wajib: tanpa mailer yang terkonfigurasi, registrasi ditolak.
+    if (!mail_configured()) {
+        out(['error' => 'Verifikasi email belum dikonfigurasi pada server ini. Silakan hubungi administrator.'], 503);
+    }
+
     try {
+        $pdo->beginTransaction();
         $hash = password_hash($password, PASSWORD_DEFAULT);
-        $stmt = $pdo->prepare("INSERT INTO pengguna (username, password_hash, nama_lengkap, peran, id_karyawan, status_aktif) VALUES (?, ?, ?, 'karyawan', NULL, 1)");
-        $stmt->execute([$username, $hash, $name]);
+        $stmt = $pdo->prepare("INSERT INTO pengguna (username, password_hash, nama_lengkap, email, peran, id_karyawan, status_aktif, email_verified_at) VALUES (?, ?, ?, ?, 'karyawan', NULL, 1, NULL)");
+        $stmt->execute([$username, $hash, $name, $email]);
         $id = (int)$pdo->lastInsertId();
-        session_regenerate_id(true);
-        unset($_SESSION['active_business_id']);
-        $_SESSION['id_pengguna'] = $id;
-        $_SESSION['username'] = $username;
-        $_SESSION['nama_lengkap'] = $name;
-        $_SESSION['peran'] = 'karyawan';
-        $_SESSION['id_karyawan'] = null;
-        out(['success' => true, 'user' => ['username' => $username, 'nama' => $name]]);
+        $tokenRaw = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $tokenRaw);
+        $ins = $pdo->prepare('INSERT INTO email_tokens (id_pengguna, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))');
+        $ins->execute([$id, $tokenHash]);
+        $pdo->commit();
     } catch (PDOException $e) {
-        if ((string)$e->getCode() === '23000') { throttle_fail($pdo, $regKey); out(['error' => 'Username tersebut sudah terdaftar.'], 409); }
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ((string)$e->getCode() === '23000') { throttle_fail($pdo, $regKey); out(['error' => 'Username atau email sudah terdaftar.'], 409); }
         throw $e;
     }
+
+    $tautan = app_base_url() . '/verify.php?token=' . urlencode($tokenRaw);
+    $sent = kirim_email_verifikasi($email, $name, $tautan);
+    if (!$sent) {
+        // Rollback pendaftaran agar tidak ada akun tak terverifikasi tanpa email terkirim.
+        $pdo->prepare('DELETE FROM email_tokens WHERE id_pengguna = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM pengguna WHERE id_pengguna = ?')->execute([$id]);
+        out(['error' => 'Gagal mengirim email verifikasi. Silakan coba lagi nanti.'], 500);
+    }
+    throttle_clear($pdo, $regKey);
+    out(['success' => true, 'message' => 'Pendaftaran berhasil. Silakan cek email Anda untuk memverifikasi akun.', 'email' => $email]);
 }
 
 // Auth actions (processed before login check)
 if ($action === 'login') {
-    $username = strv($input['username'] ?? '');
+    // Terima kolom "login" (username ATAU email); dukung juga "username" lama.
+    $login = strv($input['login'] ?? ($input['username'] ?? ''));
     $password = (string)($input['password'] ?? '');
-    $loginKey = 'login:' . ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0') . ':' . strtolower($username);
+    $loginKey = 'login:' . ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0') . ':' . strtolower($login);
     throttle_cleanup($pdo);
     throttle_check($pdo, $loginKey);
-    $stmt = $pdo->prepare("SELECT * FROM pengguna WHERE username = ? AND status_aktif = 1");
-    $stmt->execute([$username]);
+    $isEmail = strpos($login, '@') !== false;
+    $sql = $isEmail
+        ? 'SELECT * FROM pengguna WHERE email = ? AND status_aktif = 1'
+        : 'SELECT * FROM pengguna WHERE BINARY username = BINARY ? AND status_aktif = 1';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$login]);
     $row = $stmt->fetch();
     if (!$row || !password_verify($password, (string)$row['password_hash'])) {
         throttle_fail($pdo, $loginKey);
-        out(['error' => 'Username atau password salah.'], 401);
+        out(['error' => 'Username/email atau password salah.'], 401);
+    }
+    // Akun dengan email belum diverifikasi tidak boleh login (kecuali akun lawas tanpa email).
+    if ($row['email'] !== null && $row['email'] !== '' && ($row['email_verified_at'] ?? null) === null) {
+        out(['error' => 'Email belum diverifikasi. Silakan cek email Anda untuk tautan verifikasi, atau kirim ulang.', 'needs_verification' => true], 403);
     }
     throttle_clear($pdo, $loginKey);
     session_regenerate_id(true);
@@ -207,6 +334,8 @@ if ($action === 'login') {
     $_SESSION['nama_lengkap'] = $row['nama_lengkap'];
     $_SESSION['peran'] = $row['peran'];
     $_SESSION['id_karyawan'] = $row['id_karyawan'];
+    $_SESSION['email'] = $row['email'] ?? null;
+    $_SESSION['email_verified_at'] = $row['email_verified_at'] ?? null;
     out(['success' => true, 'user' => ['username' => $row['username'], 'nama' => $row['nama_lengkap'], 'peran' => $row['peran']]]);
 }
 if ($action === 'logout') {
@@ -217,7 +346,49 @@ if ($action === 'logout') {
 if ($action === 'me') {
     $u = auth_user();
     if ($u === null) out(['error' => 'Silakan login terlebih dahulu.'], 401);
-    out(['data' => ['username' => $u['username'], 'nama' => $u['nama_lengkap'], 'peran' => $u['peran'], 'id_karyawan' => $u['id_karyawan']]]);
+    $q = $pdo->prepare('SELECT email, email_verified_at, google_sub FROM pengguna WHERE id_pengguna = ? LIMIT 1');
+    $q->execute([$u['id_pengguna']]);
+    $row = $q->fetch();
+    out(['data' => [
+        'username' => $u['username'],
+        'nama' => $u['nama_lengkap'],
+        'peran' => $u['peran'],
+        'id_karyawan' => $u['id_karyawan'],
+        'email' => $row['email'] ?? null,
+        'email_verified_at' => $row['email_verified_at'] ?? null,
+        'google_terhubung' => !empty($row['google_sub']),
+    ]]);
+}
+
+// Konfigurasi auth publik (tanpa login): untuk menampilkan/menyembunyikan opsi login Google & verifikasi email.
+if ($action === 'auth_config') {
+    $mail = mail_load();
+    $google = google_load();
+    out([
+        'google_enabled' => $google['client_id'] !== '' && $google['client_secret'] !== '',
+        'mail_configured' => mail_configured(),
+    ]);
+}
+
+// Kirim ulang tautan verifikasi. Selalu balas sukses agar email terdaftar tidak terdeteksi.
+if ($action === 'resend_verification') {
+    $email = strtolower(strv($input['email'] ?? ''));
+    $resendKey = 'resend:' . ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+    throttle_cleanup($pdo);
+    throttle_check($pdo, $resendKey);
+    if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && mail_configured()) {
+        $q = $pdo->prepare('SELECT id_pengguna, nama_lengkap, email_verified_at FROM pengguna WHERE email = ? LIMIT 1');
+        $q->execute([$email]);
+        $row = $q->fetch();
+        if ($row && ($row['email_verified_at'] ?? null) === null) {
+            $tokenRaw = bin2hex(random_bytes(32));
+            $tokenHash = hash('sha256', $tokenRaw);
+            $pdo->prepare('UPDATE email_tokens SET used_at = NOW() WHERE id_pengguna = ? AND used_at IS NULL')->execute([$row['id_pengguna']]);
+            $pdo->prepare('INSERT INTO email_tokens (id_pengguna, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))')->execute([$row['id_pengguna'], $tokenHash]);
+            kirim_email_verifikasi($email, $row['nama_lengkap'], app_base_url() . '/verify.php?token=' . urlencode($tokenRaw));
+        }
+    }
+    out(['success' => true, 'message' => 'Jika email terdaftar dan belum terverifikasi, tautan verifikasi baru telah dikirim.']);
 }
 
 // Invitations are visible from the Business Hub, even before joining a business.
@@ -325,6 +496,10 @@ if ($action === 'create_business') {
     $telepon = strv($input['telepon'] ?? '');
     $email = strv($input['email'] ?? '');
     $standar = strv($input['standar_akuntansi'] ?? 'SAK EMKM');
+    $kategori = strv($input['kategori_usaha'] ?? '');
+    $validKategori = ['jasa','dagang','manufaktur'];
+    if ($kategori === '') $kategori = 'dagang';
+    elseif (!in_array($kategori, $validKategori, true)) out(['error' => 'Kategori usaha tidak valid. Gunakan salah satu: jasa, dagang, atau manufaktur.'], 422);
 
     if ($nama === '') out(['error' => 'Nama usaha wajib diisi.'], 422);
     if (mb_strlen($nama) > 150) out(['error' => 'Nama usaha maksimal 150 karakter.'], 422);
@@ -346,8 +521,8 @@ if ($action === 'create_business') {
 
         $create = $pdo->prepare("
             INSERT INTO businesses
-                (nama_usaha, jenis_usaha, alamat, telepon, email, standar_akuntansi, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (nama_usaha, jenis_usaha, alamat, telepon, email, standar_akuntansi, kategori_usaha, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $create->execute([
             $nama,
@@ -356,6 +531,7 @@ if ($action === 'create_business') {
             $telepon !== '' ? $telepon : null,
             $email !== '' ? $email : null,
             $standar !== '' ? $standar : 'SAK EMKM',
+            $kategori,
             $u['id_pengguna']
         ]);
         $businessId = (int)$pdo->lastInsertId();
@@ -366,11 +542,12 @@ if ($action === 'create_business') {
         ");
         $member->execute([$businessId, $u['id_pengguna'], $ownerRoleId]);
 
-        // Seed COA sesuai sektor pada saat usaha dibuat saja.
+        // Seed COA sesuai kategori usaha pada saat usaha dibuat saja.
+        // Saldo referensi sengaja 0: saldo awal diisi terpisah.
         $seed = $pdo->prepare('INSERT INTO coa (id_business,kode_akun,nama_akun,kelompok_akun,jenis_akun,saldo_normal,saldo_referensi,keterangan,status_aktif) VALUES (?,?,?,?,?,?,0,?,1)');
-        foreach (coa_template_for_sector($jenis) as $account) {
+        foreach (coa_template_for_kategori($kategori) as $account) {
             [$code,$accountName,$group,$type,$normal] = $account;
-            $seed->execute([$businessId,$code,$accountName,$group,$type,$normal,'Akun bawaan sektor '.$jenis]);
+            $seed->execute([$businessId,$code,$accountName,$group,$type,$normal,'Akun bawaan kategori '.$kategori]);
         }
 
         $pdo->commit();
@@ -473,7 +650,7 @@ function active_business_context(PDO $pdo): array {
     $u = auth_user();
     $businessId = (int)($_SESSION['active_business_id'] ?? 0);
     if (!$u || $businessId <= 0) out(['error' => 'Pilih usaha terlebih dahulu.'], 409);
-    $q = $pdo->prepare("SELECT b.id_business,b.nama_usaha,b.jenis_usaha,b.alamat,b.telepon,b.email,b.standar_akuntansi,bm.id_member,r.kode_role,r.nama_role
+    $q = $pdo->prepare("SELECT b.id_business,b.nama_usaha,b.jenis_usaha,b.kategori_usaha,b.metode_persediaan,b.npwp,b.nib,b.alamat,b.telepon,b.email,b.standar_akuntansi,bm.id_member,r.kode_role,r.nama_role
         FROM business_members bm JOIN businesses b ON b.id_business=bm.id_business JOIN roles r ON r.id_role=bm.id_role
         WHERE bm.id_business=? AND bm.id_pengguna=? AND bm.status_keanggotaan='aktif' AND b.status_usaha='aktif' LIMIT 1");
     $q->execute([$businessId, $u['id_pengguna']]);
@@ -641,6 +818,16 @@ elseif ($action==='save_journal') $requiredPermission='journals.create';
 elseif ($action==='reports') $requiredPermission='reports.view';
 elseif ($action==='settings') $requiredPermission='settings.view';
 elseif ($action==='save_settings') $requiredPermission='settings.update';
+elseif ($action==='saldo_awal') $requiredPermission='saldo_awal.view';
+elseif ($action==='save_saldo_awal') $requiredPermission='saldo_awal.update';
+elseif ($action==='transaksi') $requiredPermission='transaksi.view';
+elseif ($action==='save_transaksi') $requiredPermission=((int)($input['id']??0)>0)?'transaksi.update':'transaksi.create';
+elseif ($action==='validasi_transaksi') $requiredPermission='validasi.update';
+elseif ($action==='buku_besar') $requiredPermission='buku_besar.view';
+elseif ($action==='pemetaan') $requiredPermission='pemetaan_akun.view';
+elseif ($action==='save_pemetaan') $requiredPermission='pemetaan_akun.update';
+elseif ($action==='coa_template') $requiredPermission='coa.view';
+elseif ($action==='terapkan_template_coa') $requiredPermission='coa.create';
 if ($requiredPermission !== null) require_permission($pdo,$ctx,$requiredPermission);
 
 try {
@@ -654,34 +841,62 @@ try {
     out(['business'=>$ctx,'summary'=>['aset'=>$s['Aset']??0,'liabilitas'=>$s['Liabilitas']??0,'ekuitas'=>$s['Ekuitas']??0,'pendapatan'=>$rev,'hpp'=>$hpp,'beban'=>$exp,'laba_kotor'=>$rev-$hpp,'laba_bersih'=>$rev-$hpp-$exp],'counts'=>$counts,'journal_count'=>$journalCount]);
 
   case 'list':
-    $type=$_GET['type']??''; $map=['barang'=>['barang','id_barang'],'pelanggan'=>['pelanggan','id_pelanggan'],'pemasok'=>['pemasok','id_pemasok'],'karyawan'=>['karyawan','id_karyawan']];
-    if(!isset($map[$type])) out(['error'=>'Jenis data tidak valid.'],400);
-    [$table,$pk]=$map[$type];
+    $type=$_GET['type']??''; $meta=master_meta($type);
+    if(!$meta) out(['error'=>'Jenis data tidak valid.'],400);
+    $table=$meta['table']; $pk=$meta['pk'];
     if($type==='karyawan'){ $q=$pdo->prepare("SELECT k.*,p.username AS username_akun FROM karyawan k LEFT JOIN pengguna p ON p.id_karyawan=k.id_karyawan WHERE k.id_business=? ORDER BY k.id_karyawan ASC");$q->execute([$businessId]); }
+    elseif($type==='bom'){ $q=$pdo->prepare("SELECT b.*, br.nama_barang, bb.nama_bahan FROM bom b JOIN barang br ON br.id_barang=b.id_barang AND br.id_business=b.id_business JOIN bahan_baku bb ON bb.id_bahan=b.id_bahan AND bb.id_business=b.id_business WHERE b.id_business=? ORDER BY b.id_bom ASC");$q->execute([$businessId]); }
     else { $q=$pdo->prepare("SELECT * FROM `$table` WHERE id_business=? ORDER BY `$pk` ASC");$q->execute([$businessId]); }
     out(['data'=>$q->fetchAll()]);
 
   case 'save':
-    $type=strv($input['type']??'');$id=(int)($input['id']??0);
-    $map=['barang'=>['barang','id_barang',['kode_barang','nama_barang','kategori','satuan','stok','harga_beli','harga_jual','status_aktif']],
-      'pelanggan'=>['pelanggan','id_pelanggan',['kode_pelanggan','nama_pelanggan','no_telepon','email','alamat']],
-      'pemasok'=>['pemasok','id_pemasok',['kode_pemasok','nama_pemasok','no_telepon','email','alamat']],
-      'karyawan'=>['karyawan','id_karyawan',['kode_karyawan','nama_karyawan','jabatan','no_telepon','alamat','status_aktif']]];
-    if(!isset($map[$type]))out(['error'=>'Jenis data tidak valid.'],400);
-    [$table,$pk,$fields]=$map[$type];$vals=[];foreach($fields as $f)$vals[$f]=$input[$f]??null;
-    foreach($vals as $f=>$v){if($v===null && in_array($f,['stok','harga_beli','harga_jual','status_aktif'],true))$vals[$f]=($f==='status_aktif'?1:0);}
-    if($type==='barang' && strv($vals['satuan'])==='')out(['error'=>'Satuan wajib diisi.'],422);
-    if(strv($vals[$fields[0]])===''||strv($vals[$fields[1]])==='')out(['error'=>'Kode dan nama wajib diisi.'],422);
-    foreach(['stok','harga_beli','harga_jual'] as $f)if(isset($vals[$f])&&$vals[$f]!==''&&(!is_numeric($vals[$f])||(float)$vals[$f]<0))out(['error'=>"Nilai $f tidak valid."],422);
-    if($id){$check=tenant_row($pdo,$table,$pk,$id,$businessId);if(!$check)out(['error'=>'Data tidak ditemukan pada usaha aktif.'],404);$set=implode(',',array_map(fn($f)=>"`$f`=?",$fields));$q=$pdo->prepare("UPDATE `$table` SET $set WHERE `$pk`=? AND id_business=?");$q->execute([...array_values($vals),$id,$businessId]);}
-    else{$cols=implode(',',array_map(fn($f)=>"`$f`",$fields));$ph=implode(',',array_fill(0,count($fields)+1,'?'));$q=$pdo->prepare("INSERT INTO `$table` (id_business,$cols) VALUES ($ph)");$q->execute([$businessId,...array_values($vals)]);}
-    out(['success'=>true]);
+      $type=strv($input['type']??'');$id=(int)($input['id']??0);
+      $meta=master_meta($type);
+      if(!$meta)out(['error'=>'Jenis data tidak valid.'],400);
+      $table=$meta['table'];$pk=$meta['pk'];$fields=$meta['fields'];
+      $vals=[];foreach($fields as $f)$vals[$f]=$input[$f]??null;
+      // Default kosong -> 0 untuk kolom numerik, 1 untuk status_aktif.
+      foreach($fields as $f){
+        if($f==='status_aktif' && ($vals[$f]===null||$vals[$f]===''))$vals[$f]=1;
+        elseif(in_array($f,$meta['numeric'],true) && ($vals[$f]===null||$vals[$f]===''))$vals[$f]=0;
+      }
+      // Koersi status_aktif ke 0/1 agar tidak pernah mengirim NULL ke kolom NOT NULL.
+      foreach($fields as $f){
+        if($f==='status_aktif')$vals[$f]=(int)(bool)$vals[$f];
+      }
+      // Kolom wajib.
+      foreach($meta['required'] as $f){ if(strv($vals[$f]??'')==='')out(['error'=>'Kolom wajib belum diisi: '.$f],422); }
+      // Angka tidak boleh negatif / bukan angka.
+      foreach($meta['numeric'] as $f){ $v=$vals[$f]; if(!is_numeric($v)||(float)$v<0)out(['error'=>"Nilai $f tidak valid (tidak boleh negatif)."],422); $vals[$f]=(float)$v; }
+      // Relasi wajib milik usaha aktif.
+      if($type==='bom'){
+        foreach(['id_barang'=>'barang','id_bahan'=>'bahan_baku'] as $fk=>$tbl){
+          $chk=$pdo->prepare("SELECT 1 FROM `$tbl` WHERE id_business=? AND $fk=?");$chk->execute([$businessId,(int)$vals[$fk]]);
+          if(!$chk->fetchColumn())out(['error'=>"Referensi $fk tidak valid pada usaha aktif."],422);
+        }
+      }
+      if($id){$check=tenant_row($pdo,$table,$pk,$id,$businessId);if(!$check)out(['error'=>'Data tidak ditemukan pada usaha aktif.'],404);$set=implode(',',array_map(fn($f)=>"`$f`=?",$fields));$q=$pdo->prepare("UPDATE `$table` SET $set WHERE `$pk`=? AND id_business=?");$q->execute([...array_values($vals),$id,$businessId]);}
+      else{$cols=implode(',',array_map(fn($f)=>"`$f`",$fields));$ph=implode(',',array_fill(0,count($fields)+1,'?'));$q=$pdo->prepare("INSERT INTO `$table` (id_business,$cols) VALUES ($ph)");$q->execute([$businessId,...array_values($vals)]);}
+      out(['success'=>true]);
 
   case 'delete':
     $type=strv($input['type']??'');$id=$input['id']??'';
-    $map=['barang'=>['barang','id_barang'],'pelanggan'=>['pelanggan','id_pelanggan'],'pemasok'=>['pemasok','id_pemasok'],'karyawan'=>['karyawan','id_karyawan']];
+    $meta=master_meta($type);
     if($type==='coa'){$delId=strv($id);$sebelum=tenant_row($pdo,'coa','kode_akun',$delId,$businessId);$q=$pdo->prepare('DELETE FROM coa WHERE kode_akun=? AND id_business=?');$q->execute([$delId,$businessId]);}
-    elseif(isset($map[$type])){[$t,$pk]=$map[$type];$delId=(int)$id;$sebelum=tenant_row($pdo,$t,$pk,$delId,$businessId);$q=$pdo->prepare("DELETE FROM `$t` WHERE `$pk`=? AND id_business=?");$q->execute([$delId,$businessId]);}
+    elseif($type==='transaksi'){
+      $delId=(int)$id;
+      $sebelum=tenant_row($pdo,'transaksi','id_transaksi',$delId,$businessId);
+      if(!$sebelum)out(['error'=>'Transaksi tidak ditemukan pada usaha aktif.'],404);
+      if(($sebelum['status']??'')!=='draft')out(['error'=>'Transaksi terverifikasi tidak boleh dihapus. Hanya transaksi berstatus draft yang dapat dihapus.'],422);
+      $pdo->beginTransaction();
+      try{
+        $pdo->prepare('DELETE FROM transaksi_detail WHERE id_transaksi=? AND id_business=?')->execute([$delId,$businessId]);
+        $q=$pdo->prepare('DELETE FROM transaksi WHERE id_transaksi=? AND id_business=? AND status=\'draft\'');
+        $q->execute([$delId,$businessId]);
+        $pdo->commit();
+      }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+    elseif($meta){[$t,$pk]=[$meta['table'],$meta['pk']];$delId=(int)$id;$sebelum=tenant_row($pdo,$t,$pk,$delId,$businessId);$q=$pdo->prepare("DELETE FROM `$t` WHERE `$pk`=? AND id_business=?");$q->execute([$delId,$businessId]);}
     else out(['error'=>'Jenis data tidak valid.'],400);
     if($q->rowCount()===0)out(['error'=>'Data tidak ditemukan pada usaha aktif.'],404);
     audit($pdo, $businessId, (int)$u['id_pengguna'], 'delete', ['target'=>$type, 'id'=>strv($id), 'sebelum'=>$sebelum]);
@@ -736,6 +951,168 @@ try {
     $q=$pdo->prepare('UPDATE businesses SET '.implode(',',$sets).' WHERE id_business=?');$q->execute([...$vals,$businessId]);
     audit($pdo, $businessId, (int)$u['id_pengguna'], 'save_settings', ['target'=>'businesses', 'id'=>$businessId, 'sebelum'=>$beforeRow ?: null, 'sesudah'=>$sesudah]);
     out(['success'=>true]);
+
+  case 'saldo_awal':
+    $tahun=(int)($_GET['tahun']??0);if($tahun<=0)$tahun=(int)date('Y');
+    $q=$pdo->prepare('SELECT kode_akun,nama_akun,kelompok_akun,saldo_normal FROM coa WHERE id_business=? AND status_aktif=1 ORDER BY kode_akun');$q->execute([$businessId]);$akun=$q->fetchAll();
+    $q=$pdo->prepare('SELECT kode_akun,debit,kredit FROM saldo_awal WHERE id_business=? AND tahun=?');$q->execute([$businessId,$tahun]);$ada=[];foreach($q->fetchAll() as $sa)$ada[$sa['kode_akun']]=['debit'=>(float)$sa['debit'],'kredit'=>(float)$sa['kredit']];
+    $data=[];$totD=0;$totK=0;foreach($akun as $a){$r=$ada[$a['kode_akun']]??['debit'=>0,'kredit'=>0];$data[]=$a+$r;$totD+=$r['debit'];$totK+=$r['kredit'];}
+    out(['data'=>$data,'tahun'=>$tahun,'total_debit'=>$totD,'total_kredit'=>$totK,'seimbang'=>abs($totD-$totK)<0.01]);
+
+  case 'save_saldo_awal':
+    $tahun=(int)($input['tahun']??0);$rows=$input['rows']??[];
+    if($tahun<=0||!is_array($rows))out(['error'=>'Data saldo awal tidak valid.'],422);
+    $clean=[];foreach($rows as $r){$kode=strv($r['kode_akun']??'');$debit=$r['debit']??0;$kredit=$r['kredit']??0;if($kode==='')continue;if(!is_numeric($debit)||!is_numeric($kredit)||(float)$debit<0||(float)$kredit<0)out(['error'=>'Nilai saldo tidak valid (tidak boleh negatif).'],422);if((float)$debit>0&&(float)$kredit>0)out(['error'=>"Akun $kode tidak boleh berisi debit dan kredit sekaligus."],422);if((float)$debit==0&&(float)$kredit==0)continue;$clean[]=[$kode,(float)$debit,(float)$kredit];}
+    $totD=array_sum(array_column($clean,1));$totK=array_sum(array_column($clean,2));
+    if(abs($totD-$totK)>0.01)out(['error'=>'Total debit harus sama dengan total kredit. Saldo awal tidak seimbang.'],422);
+    $pdo->beginTransaction();
+    try{
+      $pdo->prepare('DELETE FROM saldo_awal WHERE id_business=? AND tahun=?')->execute([$businessId,$tahun]);
+      $ins=$pdo->prepare('INSERT INTO saldo_awal(id_business,tahun,kode_akun,debit,kredit) VALUES(?,?,?,?,?)');
+      foreach($clean as $c)$ins->execute([$businessId,$tahun,$c[0],$c[1],$c[2]]);
+      $pdo->commit();
+      audit($pdo,$businessId,(int)$u['id_pengguna'],'save_saldo_awal',['target'=>'saldo_awal','id'=>$tahun,'total_debit'=>$totD,'total_kredit'=>$totK]);
+      out(['success'=>true]);
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+
+  case 'transaksi':
+    $trxId=(int)($_GET['id']??0);
+    if($trxId>0){
+      $q=$pdo->prepare("SELECT t.*, COALESCE(pl.nama_pelanggan,'') AS nama_pelanggan, COALESCE(ps.nama_pemasok,ps.nama_kontak,'') AS nama_pemasok FROM transaksi t LEFT JOIN pelanggan pl ON pl.id_pelanggan=t.id_pelanggan AND pl.id_business=t.id_business LEFT JOIN pemasok ps ON ps.id_pemasok=t.id_pemasok AND ps.id_business=t.id_business WHERE t.id_transaksi=? AND t.id_business=? LIMIT 1");
+      $q->execute([$trxId,$businessId]);$trx=$q->fetch();
+      if(!$trx)out(['error'=>'Transaksi tidak ditemukan pada usaha aktif.'],404);
+      $d=$pdo->prepare('SELECT id_detail,keterangan,qty,harga_satuan,subtotal FROM transaksi_detail WHERE id_transaksi=? AND id_business=? ORDER BY id_detail');
+      $d->execute([$trxId,$businessId]);
+      $trx['details']=$d->fetchAll();
+      out(['data'=>$trx]);
+    }
+    $q=$pdo->prepare("SELECT t.*, COALESCE(pl.nama_pelanggan,'') AS nama_pelanggan, COALESCE(ps.nama_pemasok,ps.nama_kontak,'') AS nama_pemasok FROM transaksi t LEFT JOIN pelanggan pl ON pl.id_pelanggan=t.id_pelanggan AND pl.id_business=t.id_business LEFT JOIN pemasok ps ON ps.id_pemasok=t.id_pemasok AND ps.id_business=t.id_business WHERE t.id_business=? ORDER BY t.tanggal DESC, t.id_transaksi DESC");
+    $q->execute([$businessId]);out(['data'=>$q->fetchAll()]);
+
+  case 'save_transaksi':
+    $id=(int)($input['id']??0);
+    $tanggal=strv($input['tanggal']??'');$jenis=strv($input['jenis']??'');$keterangan=strv($input['keterangan']??'');
+    $idPelanggan=$input['id_pelanggan']??null;$idPemasok=$input['id_pemasok']??null;$idMetode=$input['id_metode']??null;
+    if(!in_array($jenis,['penjualan','pembelian','pengeluaran','penerimaan'],true))out(['error'=>'Jenis transaksi tidak valid.'],422);
+    $dt=DateTime::createFromFormat('Y-m-d',$tanggal);if(!$dt||$dt->format('Y-m-d')!==$tanggal)out(['error'=>'Tanggal tidak valid.'],422);
+    $details=$input['details']??[];if(!is_array($details)||count($details)<1)out(['error'=>'Detail transaksi wajib diisi minimal satu baris.'],422);
+    $clean=[];$total=0;foreach($details as $r){$dk=strv($r['keterangan']??'');$qty=$r['qty']??1;$hs=$r['harga_satuan']??0;if(!is_numeric($qty)||!is_numeric($hs)||(float)$qty<0||(float)$hs<0)out(['error'=>'Qty atau harga satuan tidak valid.'],422);$sub=(float)$qty*(float)$hs;$total+=$sub;$clean[]=[$dk,(float)$qty,(float)$hs,$sub];}
+    if($idMetode!==null&&$idMetode!==''){$m=(int)$idMetode;$q=$pdo->prepare('SELECT 1 FROM metode_pembayaran WHERE id_metode=? AND id_business=?');$q->execute([$m,$businessId]);if(!$q->fetchColumn())out(['error'=>'Metode pembayaran tidak valid.'],422);}
+    if($idPelanggan!==null&&$idPelanggan!==''){$m=(int)$idPelanggan;$q=$pdo->prepare('SELECT 1 FROM pelanggan WHERE id_pelanggan=? AND id_business=?');$q->execute([$m,$businessId]);if(!$q->fetchColumn())out(['error'=>'Pelanggan tidak valid pada usaha aktif.'],422);}
+    if($idPemasok!==null&&$idPemasok!==''){$m=(int)$idPemasok;$q=$pdo->prepare('SELECT 1 FROM pemasok WHERE id_pemasok=? AND id_business=?');$q->execute([$m,$businessId]);if(!$q->fetchColumn())out(['error'=>'Pemasok tidak valid pada usaha aktif.'],422);}
+    $pid=$idPelanggan!==null&&$idPelanggan!==''?(int)$idPelanggan:null;$pid2=$idPemasok!==null&&$idPemasok!==''?(int)$idPemasok:null;$pmid=$idMetode!==null&&$idMetode!==''?(int)$idMetode:null;
+    if($id){$cur=tenant_row($pdo,'transaksi','id_transaksi',$id,$businessId);if(!$cur)out(['error'=>'Transaksi tidak ditemukan.'],404);if(($cur['status']??'')!=='draft')out(['error'=>'Hanya transaksi berstatus draft yang dapat diubah.'],422);}
+    for($attempt=0;$attempt<3;$attempt++){
+      $pdo->beginTransaction();
+      try{
+        $nomor='';
+        if($id){
+          $q=$pdo->prepare("UPDATE transaksi SET tanggal=?,jenis=?,id_pelanggan=?,id_pemasok=?,id_metode=?,keterangan=?,total=? WHERE id_transaksi=? AND id_business=? AND status='draft'");$q->execute([$tanggal,$jenis,$pid,$pid2,$pmid,$keterangan,$total,$id,$businessId]);$tid=$id;
+        }else{
+          $nomor=next_transaction_number($pdo,$businessId,$tanggal);
+          $q=$pdo->prepare("INSERT INTO transaksi(id_business,nomor_transaksi,tanggal,jenis,id_pelanggan,id_pemasok,id_metode,keterangan,total,status,dibuat_oleh) VALUES(?,?,?,?,?,?,?,?,?,'draft',?)");$q->execute([$businessId,$nomor,$tanggal,$jenis,$pid,$pid2,$pmid,$keterangan,$total,$u['id_pengguna']]);$tid=(int)$pdo->lastInsertId();
+        }
+        $pdo->prepare('DELETE FROM transaksi_detail WHERE id_transaksi=? AND id_business=?')->execute([$tid,$businessId]);
+        $d=$pdo->prepare('INSERT INTO transaksi_detail(id_transaksi,id_business,keterangan,qty,harga_satuan,subtotal) VALUES(?,?,?,?,?,?)');
+        foreach($clean as $c)$d->execute([$tid,$businessId,$c[0],$c[1],$c[2],$c[3]]);
+        $pdo->commit();
+        audit($pdo,$businessId,(int)$u['id_pengguna'],'save_transaksi',['target'=>'transaksi','id'=>$tid,'nomor_transaksi'=>$nomor,'jenis'=>$jenis,'total'=>$total]);
+        out(['success'=>true,'id_transaksi'=>$tid,'nomor_transaksi'=>$nomor,'total'=>$total]);
+      }catch(PDOException $e){
+        if($pdo->inTransaction())$pdo->rollBack();
+        if((int)($e->errorInfo[1]??0)===1062){if($attempt<2)continue;out(['error'=>'Nomor transaksi bentrok. Silakan coba lagi.'],409);}
+        throw $e;
+      }
+    }
+
+  case 'validasi_transaksi':
+    $id=(int)($input['id']??0);$aksi=strv($input['aksi']??'');
+    if(!in_array($aksi,['setuju','tolak'],true))out(['error'=>'Aksi tidak valid.'],422);
+    $pdo->beginTransaction();
+    try{
+      $q=$pdo->prepare('SELECT * FROM transaksi WHERE id_transaksi=? AND id_business=? FOR UPDATE');$q->execute([$id,$businessId]);$trx=$q->fetch();
+      if(!$trx){$pdo->rollBack();out(['error'=>'Transaksi tidak ditemukan.'],404);}
+      if(($trx['status']??'')!=='draft'){$pdo->rollBack();out(['error'=>'Transaksi sudah diproses dan tidak dapat divalidasi ulang.'],422);}
+      if($aksi==='tolak'){
+        $q=$pdo->prepare("UPDATE transaksi SET status='ditolak' WHERE id_transaksi=? AND id_business=? AND status='draft'");$q->execute([$id,$businessId]);
+        $pdo->commit();
+        audit($pdo,$businessId,(int)$u['id_pengguna'],'validasi_transaksi',['target'=>'transaksi','id'=>$id,'aksi'=>'tolak','nomor_transaksi'=>$trx['nomor_transaksi']]);
+        out(['success'=>true,'status'=>'ditolak']);
+      }
+      $q=$pdo->prepare('SELECT posisi,kode_akun FROM pemetaan_akun WHERE id_business=? AND jenis_transaksi=? ORDER BY urutan');$q->execute([$businessId,$trx['jenis']]);$pemetaan=$q->fetchAll();
+      if(!$pemetaan){$pdo->rollBack();out(['error'=>'Pemetaan akun belum diisi untuk jenis transaksi '.$trx['jenis'].'. Buka menu Pemetaan Akun dan isi aturan debit/kredit untuk jenis ini sebelum memvalidasi.'],422);}
+      $debitAccount=null;$kreditAccount=null;
+      foreach($pemetaan as $p){if($p['posisi']==='debit'&&$debitAccount===null)$debitAccount=$p['kode_akun'];elseif($p['posisi']==='kredit'&&$kreditAccount===null)$kreditAccount=$p['kode_akun'];}
+      if(!$debitAccount||!$kreditAccount){$pdo->rollBack();out(['error'=>'Pemetaan akun belum lengkap: butuh minimal satu akun debit dan satu akun kredit untuk jenis '.$trx['jenis'].'.'],422);}
+      $total=(float)$trx['total'];$ket='Transaksi '.$trx['nomor_transaksi'].' (validasi)';
+      $nomorJurnal='JU-'.date('Ymd-His').'-'.random_int(100,999);
+      $q=$pdo->prepare("INSERT INTO jurnal_umum(id_business,nomor_jurnal,tanggal,keterangan,status) VALUES(?,?,?,?, 'Posted')");$q->execute([$businessId,$nomorJurnal,$trx['tanggal'],$ket]);$jid=(int)$pdo->lastInsertId();
+      $d=$pdo->prepare('INSERT INTO detail_jurnal(id_business,id_jurnal,nomor_baris,kode_akun,keterangan,debit,kredit) VALUES(?,?,?,?,?,?,?)');
+      $d->execute([$businessId,$jid,1,$debitAccount,$ket,$total,0.00]);
+      $d->execute([$businessId,$jid,2,$kreditAccount,$ket,0.00,$total]);
+      $q=$pdo->prepare("UPDATE transaksi SET status='divalidasi',id_jurnal=?,divalidasi_oleh=?,divalidasi_pada=NOW() WHERE id_transaksi=? AND id_business=? AND status='draft'");$q->execute([$jid,$u['id_pengguna'],$id,$businessId]);
+      $pdo->commit();
+      audit($pdo,$businessId,(int)$u['id_pengguna'],'validasi_transaksi',['target'=>'transaksi','id'=>$id,'aksi'=>'setuju','nomor_transaksi'=>$trx['nomor_transaksi'],'nomor_jurnal'=>$nomorJurnal]);
+      out(['success'=>true,'id_jurnal'=>$jid,'nomor_jurnal'=>$nomorJurnal]);
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+
+  case 'buku_besar':
+    $kode=strv($_GET['kode_akun']??'');$start=strv($_GET['start']??'');$end=strv($_GET['end']??'');
+    if($kode==='')out(['error'=>'Parameter kode_akun wajib diisi.'],422);
+    $q=$pdo->prepare('SELECT * FROM coa WHERE id_business=? AND kode_akun=?');$q->execute([$businessId,$kode]);$akun=$q->fetch();
+    if(!$akun)out(['error'=>'Akun tidak ditemukan pada usaha aktif.'],404);
+    $tahun=$start!==''?(int)substr($start,0,4):(int)date('Y');
+    $q=$pdo->prepare('SELECT debit,kredit FROM saldo_awal WHERE id_business=? AND tahun=? AND kode_akun=?');$q->execute([$businessId,$tahun,$kode]);$sa=$q->fetch();
+    $saldoAwal=$sa?(float)(($akun['saldo_normal']==='Debit')?($sa['debit']-$sa['kredit']):($sa['kredit']-$sa['debit'])):0.0;
+    $sql="SELECT j.tanggal,j.nomor_jurnal,d.keterangan,d.debit,d.kredit FROM detail_jurnal d JOIN jurnal_umum j ON j.id_jurnal=d.id_jurnal AND j.id_business=d.id_business AND j.status='Posted' WHERE d.id_business=? AND d.kode_akun=? ";$params=[$businessId,$kode];
+    if($start!==''){$sql.=' AND j.tanggal>=?';$params[]=$start;}
+    if($end!==''){$sql.=' AND j.tanggal<=?';$params[]=$end;}
+    $sql.=' ORDER BY j.tanggal,j.id_jurnal,d.nomor_baris';
+    $q=$pdo->prepare($sql);$q->execute($params);
+    $rows=[];$running=$saldoAwal;$normal=$akun['saldo_normal'];
+    foreach($q->fetchAll() as $r){$deb=(float)$r['debit'];$kre=(float)$r['kredit'];$running+=($normal==='Debit')?($deb-$kre):($kre-$deb);$rows[]=$r+['debit'=>$deb,'kredit'=>$kre,'saldo'=>$running];}
+    out(['akun'=>$akun,'saldo_awal'=>$saldoAwal,'tahun'=>$tahun,'data'=>$rows]);
+
+  case 'pemetaan':
+    $q=$pdo->prepare('SELECT * FROM pemetaan_akun WHERE id_business=? ORDER BY jenis_transaksi,urutan');$q->execute([$businessId]);$all=$q->fetchAll();
+    $grouped=[];foreach($all as $r)$grouped[$r['jenis_transaksi']][]=$r;
+    out(['data'=>$grouped,'all'=>$all]);
+
+  case 'save_pemetaan':
+    $jt=strv($input['jenis_transaksi']??'');$rows=$input['rows']??[];
+    if(!in_array($jt,['penjualan','pembelian','pengeluaran','penerimaan'],true))out(['error'=>'Jenis transaksi tidak valid.'],422);
+    if(!is_array($rows))out(['error'=>'Data pemetaan tidak valid.'],422);
+    $clean=[];foreach($rows as $r){$pos=strv($r['posisi']??'');$kode=strv($r['kode_akun']??'');if(!in_array($pos,['debit','kredit'],true)||$kode==='')out(['error'=>'Baris pemetaan tidak valid (posisi debit/kredit dan kode akun wajib).'],422);$q=$pdo->prepare('SELECT 1 FROM coa WHERE id_business=? AND kode_akun=? AND status_aktif=1');$q->execute([$businessId,$kode]);if(!$q->fetchColumn())out(['error'=>'Akun '.$kode.' tidak tersedia pada usaha aktif.'],422);$clean[]=[$pos,$kode];}
+    $pdo->beginTransaction();
+    try{
+      $pdo->prepare('DELETE FROM pemetaan_akun WHERE id_business=? AND jenis_transaksi=?')->execute([$businessId,$jt]);
+      $ins=$pdo->prepare('INSERT INTO pemetaan_akun(id_business,jenis_transaksi,urutan,posisi,kode_akun) VALUES(?,?,?,?,?)');
+      foreach($clean as $i=>$c)$ins->execute([$businessId,$jt,$i+1,$c[0],$c[1]]);
+      $pdo->commit();
+      audit($pdo,$businessId,(int)$u['id_pengguna'],'save_pemetaan',['target'=>'pemetaan_akun','id'=>$jt,'rows'=>$clean]);
+      out(['success'=>true]);
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+
+  case 'coa_template':
+    $kategori=strv($_GET['kategori']??'');
+    $template=coa_template_for_kategori($kategori);
+    if(!$template)out(['error'=>'Kategori tidak valid. Gunakan jasa, dagang, atau manufaktur.'],422);
+    out(['kategori'=>$kategori,'data'=>$template]);
+
+  case 'terapkan_template_coa':
+    $kategori=strv($input['kategori']??'');
+    $template=coa_template_for_kategori($kategori);
+    if(!$template)out(['error'=>'Kategori tidak valid. Gunakan jasa, dagang, atau manufaktur.'],422);
+    $pdo->beginTransaction();
+    try{
+      $q=$pdo->prepare('SELECT kode_akun FROM coa WHERE id_business=?');$q->execute([$businessId]);$have=array_fill_keys(array_map('strval',$q->fetchAll(PDO::FETCH_COLUMN)),true);
+      $added=0;$ins=$pdo->prepare('INSERT INTO coa(id_business,kode_akun,nama_akun,kelompok_akun,jenis_akun,saldo_normal,saldo_referensi,keterangan,status_aktif) VALUES(?,?,?,?,?,?,0,?,1)');
+      foreach($template as $a){$code=(string)$a[0];if(isset($have[$code]))continue;$ins->execute([$businessId,$code,$a[1],$a[2],$a[3],$a[4],'Akun template kategori '.$kategori]);$added++;$have[$code]=true;}
+      $pdo->commit();
+      audit($pdo,$businessId,(int)$u['id_pengguna'],'terapkan_template_coa',['target'=>'coa','id'=>$kategori,'ditambahkan'=>$added]);
+      out(['success'=>true,'ditambahkan'=>$added]);
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+
   case 'audit_logs':
     if (($ctx['kode_role'] ?? '') !== 'owner') out(['error' => 'Hanya Owner yang dapat melihat log aktivitas.'], 403);
     $limit = max(1, min((int)($_GET['limit'] ?? 100), 500));

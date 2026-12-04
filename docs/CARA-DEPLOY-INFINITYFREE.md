@@ -42,6 +42,16 @@ Siapkan Notepad untuk mencatat 7 nilai rahasia di Bagian A — semuanya dipakai 
     lewat phpMyAdmin: klik nama database di kiri → tab **SQL** → tempel isi berkas itu →
     **Go**. Kalau database baru saja di-import dari berkas versi terbaru (langkah 11),
     langkah ini tidak perlu — kolomnya sudah ada.
+14. **Database master data akuntansi (SIAKUN)?** Versi terbaru
+    `deploy/infinityfree/database.sql` (langkah 11) sudah berisi tabel dan kolom master data
+    akuntansi (satuan, metode_pembayaran, rekening_bank, pajak, periode_akuntansi, saldo_awal,
+    jenis_jasa, gudang, bahan_baku, bom, mesin, pusat_biaya, pemetaan_akun, transaksi,
+    transaksi_detail, email_tokens) beserta izinnya. **Kalau database di hosting ini pernah
+    di-import dari berkas versi lama** (tabel/kolom itu belum ada), jangan import ulang — import
+    ulang akan menghapus data. Sebagai gantinya jalankan berkas migrasi
+    `deploy/infinityfree/010_sinkron_master_data.sql` lewat phpMyAdmin: klik nama database di kiri →
+    tab **SQL** → tempel isi berkas itu → **Go**. Migrasi ini **hanya menambah** tabel, kolom, izin,
+    dan data contoh (seed id_business=1) — tidak menghapus atau mengubah data lama.
 
 > **Penting** ⚠️ Jangan import file `database.sql` di folder utama. File itu berisi perintah
 > yang diblokir hosting gratis, hasilnya "access denied". Yang di-import selalu

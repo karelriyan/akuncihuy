@@ -21,7 +21,7 @@ jobs:
       - name: Lint PHP (gagalkan sebelum upload)
         run: |
           set -e
-          for f in index.php api.php config/database.php; do php -l "$f"; done
+          for f in index.php api.php verify.php google.php config/database.php config/auth.php config/mail.php config/google.php; do php -l "$f"; done
 
       - name: Tulis kredensial database dari secrets
         env:
@@ -49,6 +49,39 @@ jobs:
           print("credentials.php dibuat untuk host:", vals["host"])
           PY
 
+      - name: Tulis konfigurasi email & Google dari secrets
+        env:
+          MAIL_PROVIDER: ${{ secrets.MAIL_PROVIDER }}
+          MAIL_API_KEY: ${{ secrets.MAIL_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_FROM_NAME: ${{ secrets.MAIL_FROM_NAME }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+
+          def php_str(s):
+              return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+          def write_conf(path, fields):
+              vals = {key: os.environ.get(env, "") for key, env in fields}
+              body = "".join("    %s => %s,\n" % (php_str(key), php_str(vals[key])) for key, _ in fields)
+              # Secret kosong TIDAK menggagalkan deploy: ditulis sebagai string kosong,
+              # aplikasi yang menangani (mail_configured=false / google_enabled=false).
+              pathlib.Path(path).write_text("<?php\nreturn [\n" + body + "];\n", encoding="utf-8")
+              filled = [key for key, val in vals.items() if val != ""]
+              print(path, "dibuat; terisi:", ", ".join(filled) if filled else "(kosong)")
+
+          write_conf("config/mail.credentials.php", (
+              ("provider", "MAIL_PROVIDER"), ("api_key", "MAIL_API_KEY"),
+              ("from_email", "MAIL_FROM"), ("from_name", "MAIL_FROM_NAME"), ("app_url", "APP_URL")))
+          write_conf("config/google.credentials.php", (
+              ("client_id", "GOOGLE_CLIENT_ID"), ("client_secret", "GOOGLE_CLIENT_SECRET"),
+              ("app_url", "APP_URL")))
+          PY
+
       - name: Upload ke htdocs/
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
@@ -67,9 +100,11 @@ jobs:
             **/node_modules/**
             .ftp-deploy-sync-state.json
             database.sql
+            *.sql
             deploy/**
             docs/**
             .github/**
+            .hermes/**
             .gitignore
             config/credentials.example.php
             README.md

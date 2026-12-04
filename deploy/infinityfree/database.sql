@@ -57,6 +57,7 @@ CREATE TABLE `barang` (
   `harga_beli` decimal(18,2) NOT NULL DEFAULT 0.00,
   `harga_jual` decimal(18,2) NOT NULL DEFAULT 0.00,
   `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `id_gudang` bigint(20) UNSIGNED DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -91,6 +92,10 @@ CREATE TABLE `businesses` (
   `email` varchar(150) DEFAULT NULL,
   `standar_akuntansi` varchar(50) NOT NULL DEFAULT 'SAK EMKM',
   `status_usaha` enum('aktif','nonaktif','arsip') NOT NULL DEFAULT 'aktif',
+  `kategori_usaha` enum('jasa','dagang','manufaktur') NOT NULL DEFAULT 'dagang',
+  `metode_persediaan` enum('FIFO','Rata-rata Tertimbang') NOT NULL DEFAULT 'Rata-rata Tertimbang',
+  `npwp` varchar(30) DEFAULT NULL,
+  `nib` varchar(30) DEFAULT NULL,
   `created_by` bigint(20) UNSIGNED NOT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
@@ -377,9 +382,11 @@ CREATE TABLE `pelanggan` (
   `id_pelanggan` bigint(20) UNSIGNED NOT NULL,
   `kode_pelanggan` varchar(30) NOT NULL,
   `nama_pelanggan` varchar(150) NOT NULL,
+  `nama_kontak` varchar(100) DEFAULT NULL,
   `no_telepon` varchar(30) DEFAULT NULL,
   `email` varchar(120) DEFAULT NULL,
   `alamat` text DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -407,9 +414,11 @@ CREATE TABLE `pemasok` (
   `id_pemasok` bigint(20) UNSIGNED NOT NULL,
   `kode_pemasok` varchar(30) NOT NULL,
   `nama_pemasok` varchar(150) NOT NULL,
+  `nama_kontak` varchar(100) DEFAULT NULL,
   `no_telepon` varchar(30) DEFAULT NULL,
   `email` varchar(120) DEFAULT NULL,
   `alamat` text DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -434,9 +443,11 @@ INSERT INTO `pemasok` (`id_business`, `id_pemasok`, `kode_pemasok`, `nama_pemaso
 CREATE TABLE `pengguna` (
   `id_pengguna` bigint(20) UNSIGNED NOT NULL,
   `username` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  `password_hash` varchar(255) NOT NULL,
+  `password_hash` varchar(255) DEFAULT NULL,
   `nama_lengkap` varchar(150) NOT NULL,
   `email` varchar(150) DEFAULT NULL,
+  `email_verified_at` datetime DEFAULT NULL,
+  `google_sub` varchar(64) DEFAULT NULL,
   `peran` enum('super_admin','karyawan') NOT NULL DEFAULT 'karyawan',
   `id_karyawan` bigint(20) UNSIGNED DEFAULT NULL,
   `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
@@ -507,7 +518,71 @@ INSERT INTO `permissions` (`id_permission`, `kode_permission`, `nama_permission`
 (34, 'karyawan.delete', 'Delete karyawan', 'karyawan', 'delete'),
 (35, 'journals.update', 'Update journals', 'journals', 'update'),
 (36, 'journals.delete', 'Delete journals', 'journals', 'delete'),
-(37, 'settings.update', 'Update settings', 'settings', 'update');
+(37, 'settings.update', 'Update settings', 'settings', 'update'),
+(38, 'satuan.view', 'View satuan', 'satuan', 'view'),
+(39, 'satuan.create', 'Create satuan', 'satuan', 'create'),
+(40, 'satuan.update', 'Update satuan', 'satuan', 'update'),
+(41, 'satuan.delete', 'Delete satuan', 'satuan', 'delete'),
+(42, 'metode_pembayaran.view', 'View metode_pembayaran', 'metode_pembayaran', 'view'),
+(43, 'metode_pembayaran.create', 'Create metode_pembayaran', 'metode_pembayaran', 'create'),
+(44, 'metode_pembayaran.update', 'Update metode_pembayaran', 'metode_pembayaran', 'update'),
+(45, 'metode_pembayaran.delete', 'Delete metode_pembayaran', 'metode_pembayaran', 'delete'),
+(46, 'rekening_bank.view', 'View rekening_bank', 'rekening_bank', 'view'),
+(47, 'rekening_bank.create', 'Create rekening_bank', 'rekening_bank', 'create'),
+(48, 'rekening_bank.update', 'Update rekening_bank', 'rekening_bank', 'update'),
+(49, 'rekening_bank.delete', 'Delete rekening_bank', 'rekening_bank', 'delete'),
+(50, 'pajak.view', 'View pajak', 'pajak', 'view'),
+(51, 'pajak.create', 'Create pajak', 'pajak', 'create'),
+(52, 'pajak.update', 'Update pajak', 'pajak', 'update'),
+(53, 'pajak.delete', 'Delete pajak', 'pajak', 'delete'),
+(54, 'periode_akuntansi.view', 'View periode_akuntansi', 'periode_akuntansi', 'view'),
+(55, 'periode_akuntansi.create', 'Create periode_akuntansi', 'periode_akuntansi', 'create'),
+(56, 'periode_akuntansi.update', 'Update periode_akuntansi', 'periode_akuntansi', 'update'),
+(57, 'periode_akuntansi.delete', 'Delete periode_akuntansi', 'periode_akuntansi', 'delete'),
+(58, 'saldo_awal.view', 'View saldo_awal', 'saldo_awal', 'view'),
+(59, 'saldo_awal.create', 'Create saldo_awal', 'saldo_awal', 'create'),
+(60, 'saldo_awal.update', 'Update saldo_awal', 'saldo_awal', 'update'),
+(61, 'saldo_awal.delete', 'Delete saldo_awal', 'saldo_awal', 'delete'),
+(62, 'jenis_jasa.view', 'View jenis_jasa', 'jenis_jasa', 'view'),
+(63, 'jenis_jasa.create', 'Create jenis_jasa', 'jenis_jasa', 'create'),
+(64, 'jenis_jasa.update', 'Update jenis_jasa', 'jenis_jasa', 'update'),
+(65, 'jenis_jasa.delete', 'Delete jenis_jasa', 'jenis_jasa', 'delete'),
+(66, 'gudang.view', 'View gudang', 'gudang', 'view'),
+(67, 'gudang.create', 'Create gudang', 'gudang', 'create'),
+(68, 'gudang.update', 'Update gudang', 'gudang', 'update'),
+(69, 'gudang.delete', 'Delete gudang', 'gudang', 'delete'),
+(70, 'bahan_baku.view', 'View bahan_baku', 'bahan_baku', 'view'),
+(71, 'bahan_baku.create', 'Create bahan_baku', 'bahan_baku', 'create'),
+(72, 'bahan_baku.update', 'Update bahan_baku', 'bahan_baku', 'update'),
+(73, 'bahan_baku.delete', 'Delete bahan_baku', 'bahan_baku', 'delete'),
+(74, 'mesin.view', 'View mesin', 'mesin', 'view'),
+(75, 'mesin.create', 'Create mesin', 'mesin', 'create'),
+(76, 'mesin.update', 'Update mesin', 'mesin', 'update'),
+(77, 'mesin.delete', 'Delete mesin', 'mesin', 'delete'),
+(78, 'pusat_biaya.view', 'View pusat_biaya', 'pusat_biaya', 'view'),
+(79, 'pusat_biaya.create', 'Create pusat_biaya', 'pusat_biaya', 'create'),
+(80, 'pusat_biaya.update', 'Update pusat_biaya', 'pusat_biaya', 'update'),
+(81, 'pusat_biaya.delete', 'Delete pusat_biaya', 'pusat_biaya', 'delete'),
+(82, 'bom.view', 'View bom', 'bom', 'view'),
+(83, 'bom.create', 'Create bom', 'bom', 'create'),
+(84, 'bom.update', 'Update bom', 'bom', 'update'),
+(85, 'bom.delete', 'Delete bom', 'bom', 'delete'),
+(86, 'pemetaan_akun.view', 'View pemetaan_akun', 'pemetaan_akun', 'view'),
+(87, 'pemetaan_akun.create', 'Create pemetaan_akun', 'pemetaan_akun', 'create'),
+(88, 'pemetaan_akun.update', 'Update pemetaan_akun', 'pemetaan_akun', 'update'),
+(89, 'pemetaan_akun.delete', 'Delete pemetaan_akun', 'pemetaan_akun', 'delete'),
+(90, 'transaksi.view', 'View transaksi', 'transaksi', 'view'),
+(91, 'transaksi.create', 'Create transaksi', 'transaksi', 'create'),
+(92, 'transaksi.update', 'Update transaksi', 'transaksi', 'update'),
+(93, 'transaksi.delete', 'Delete transaksi', 'transaksi', 'delete'),
+(94, 'validasi.view', 'View validasi', 'validasi', 'view'),
+(95, 'validasi.create', 'Create validasi', 'validasi', 'create'),
+(96, 'validasi.update', 'Update validasi', 'validasi', 'update'),
+(97, 'validasi.delete', 'Delete validasi', 'validasi', 'delete'),
+(98, 'buku_besar.view', 'View buku_besar', 'buku_besar', 'view'),
+(99, 'buku_besar.create', 'Create buku_besar', 'buku_besar', 'create'),
+(100, 'buku_besar.update', 'Update buku_besar', 'buku_besar', 'update'),
+(101, 'buku_besar.delete', 'Delete buku_besar', 'buku_besar', 'delete');
 
 -- --------------------------------------------------------
 
@@ -581,8 +656,126 @@ INSERT INTO `role_permissions` (`id_role`, `id_permission`) VALUES
 (5, 6),
 (5, 8);
 
--- --------------------------------------------------------
+--
+-- Hak akses modul baru (tabel master data akuntansi): setiap role yang
+-- sudah punya barang.<aksi> mendapat <modul>.<aksi>. Ditulis INSERT ...
+-- SELECT agar tidak perlu tahu id role / id permission.
+--
 
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'satuan'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'metode_pembayaran'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'rekening_bank'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'pajak'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'periode_akuntansi'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'saldo_awal'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'jenis_jasa'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'gudang'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'bahan_baku'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'mesin'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'pusat_biaya'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'bom'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'pemetaan_akun'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'transaksi'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'validasi'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+INSERT IGNORE INTO `role_permissions` (`id_role`, `id_permission`)
+SELECT rp.id_role, pm.id_permission
+FROM `role_permissions` rp
+JOIN `permissions` pm ON pm.modul = 'buku_besar'
+JOIN `permissions` pb ON pb.kode_permission = CONCAT('barang.', pm.aksi)
+WHERE rp.id_permission = pb.id_permission;
+
+--
+-- --------------------------------------------------------
 --
 -- Table structure for table `auth_throttle`
 --
@@ -593,6 +786,328 @@ CREATE TABLE `auth_throttle` (
   `percobaan` int(11) NOT NULL DEFAULT 0,
   `pertama_pada` datetime NOT NULL,
   `terakhir_pada` datetime NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `satuan`
+--
+
+CREATE TABLE `satuan` (
+  `id_satuan` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `kode_satuan` varchar(20) NOT NULL,
+  `nama_satuan` varchar(50) NOT NULL,
+  `keterangan` varchar(150) DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `satuan`
+--
+
+INSERT INTO `satuan` (`id_satuan`, `id_business`, `kode_satuan`, `nama_satuan`, `keterangan`, `status_aktif`, `created_at`) VALUES
+(1, 1, 'SAT001', 'Pcs', 'Satuan per buah', 1, '2026-12-04 09:00:00'),
+(2, 1, 'SAT002', 'Rim', 'Satuan per rim (500 lembar)', 1, '2026-12-04 09:00:00'),
+(3, 1, 'SAT003', 'Box', 'Satuan per box/dus kemasan', 1, '2026-12-04 09:00:00'),
+(4, 1, 'SAT004', 'Kg', 'Satuan per kilogram', 1, '2026-12-04 09:00:00'),
+(5, 1, 'SAT005', 'Liter', 'Satuan per liter', 1, '2026-12-04 09:00:00');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `metode_pembayaran`
+--
+
+CREATE TABLE `metode_pembayaran` (
+  `id_metode` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `kode_metode` varchar(20) NOT NULL,
+  `nama_metode` varchar(60) NOT NULL,
+  `kode_akun` varchar(15) DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `metode_pembayaran`
+--
+
+INSERT INTO `metode_pembayaran` (`id_metode`, `id_business`, `kode_metode`, `nama_metode`, `kode_akun`, `status_aktif`, `created_at`) VALUES
+(1, 1, 'TUN', 'Tunai', '1-1110', 1, '2026-12-04 09:00:00'),
+(2, 1, 'TRF', 'Transfer Bank', '1-1120', 1, '2026-12-04 09:00:00'),
+(3, 1, 'QRIS', 'QRIS', '1-1120', 1, '2026-12-04 09:00:00');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `rekening_bank`
+--
+
+CREATE TABLE `rekening_bank` (
+  `id_rekening` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `nama_rekening` varchar(100) NOT NULL,
+  `nomor_referensi` varchar(50) DEFAULT NULL,
+  `kode_akun` varchar(15) DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `rekening_bank`
+--
+
+INSERT INTO `rekening_bank` (`id_rekening`, `id_business`, `nama_rekening`, `nomor_referensi`, `kode_akun`, `status_aktif`, `created_at`) VALUES
+(1, 1, 'Rekening Utama Toko', '1234567890', '1-1120', 1, '2026-12-04 09:00:00');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `pajak`
+--
+
+CREATE TABLE `pajak` (
+  `id_pajak` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `kode_pajak` varchar(20) NOT NULL,
+  `nama_pajak` varchar(80) NOT NULL,
+  `tarif` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `kode_akun` varchar(15) DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `pajak`
+--
+
+INSERT INTO `pajak` (`id_pajak`, `id_business`, `kode_pajak`, `nama_pajak`, `tarif`, `kode_akun`, `status_aktif`, `created_at`) VALUES
+(1, 1, 'PPN', 'Pajak Pertambahan Nilai', 11.00, '2-1300', 1, '2026-12-04 09:00:00'),
+(2, 1, 'PPHF', 'PPh Final UMKM 0,5%', 0.50, '2-1300', 1, '2026-12-04 09:00:00');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `periode_akuntansi`
+--
+
+CREATE TABLE `periode_akuntansi` (
+  `id_periode` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `tahun` smallint(5) UNSIGNED NOT NULL,
+  `tanggal_mulai` date NOT NULL,
+  `tanggal_selesai` date NOT NULL,
+  `status` enum('terbuka','tertutup') NOT NULL DEFAULT 'terbuka',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `periode_akuntansi`
+--
+
+INSERT INTO `periode_akuntansi` (`id_periode`, `id_business`, `tahun`, `tanggal_mulai`, `tanggal_selesai`, `status`, `created_at`) VALUES
+(1, 1, 2026, '2026-01-01', '2026-12-31', 'terbuka', '2026-12-04 09:00:00');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `saldo_awal`
+--
+
+CREATE TABLE `saldo_awal` (
+  `id_saldo` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `tahun` smallint(5) UNSIGNED NOT NULL,
+  `kode_akun` varchar(15) NOT NULL,
+  `debit` decimal(18,2) NOT NULL DEFAULT 0.00,
+  `kredit` decimal(18,2) NOT NULL DEFAULT 0.00
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `jenis_jasa`
+--
+
+CREATE TABLE `jenis_jasa` (
+  `id_jasa` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `kode_jasa` varchar(20) NOT NULL,
+  `nama_jasa` varchar(120) NOT NULL,
+  `kategori` varchar(60) DEFAULT NULL,
+  `tarif` decimal(18,2) NOT NULL DEFAULT 0.00,
+  `satuan_tarif` varchar(30) NOT NULL DEFAULT 'per unit',
+  `periode_berlaku` date DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `gudang`
+--
+
+CREATE TABLE `gudang` (
+  `id_gudang` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `kode_gudang` varchar(20) NOT NULL,
+  `nama_gudang` varchar(100) NOT NULL,
+  `lokasi` varchar(150) DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `bahan_baku`
+--
+
+CREATE TABLE `bahan_baku` (
+  `id_bahan` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `kode_bahan` varchar(20) NOT NULL,
+  `nama_bahan` varchar(120) NOT NULL,
+  `kategori` varchar(60) DEFAULT NULL,
+  `satuan` varchar(30) NOT NULL,
+  `stok` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `harga_beli` decimal(18,2) NOT NULL DEFAULT 0.00,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `bom`
+--
+
+CREATE TABLE `bom` (
+  `id_bom` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `id_barang` bigint(20) UNSIGNED NOT NULL,
+  `id_bahan` bigint(20) UNSIGNED NOT NULL,
+  `kuantitas` decimal(14,4) NOT NULL DEFAULT 0.0000
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `mesin`
+--
+
+CREATE TABLE `mesin` (
+  `id_mesin` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `kode_mesin` varchar(20) NOT NULL,
+  `nama_mesin` varchar(120) NOT NULL,
+  `kapasitas` varchar(60) DEFAULT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `pusat_biaya`
+--
+
+CREATE TABLE `pusat_biaya` (
+  `id_pusat_biaya` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `kode_pusat` varchar(20) NOT NULL,
+  `nama_pusat` varchar(100) NOT NULL,
+  `status_aktif` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `pemetaan_akun`
+--
+
+CREATE TABLE `pemetaan_akun` (
+  `id_pemetaan` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `jenis_transaksi` varchar(30) NOT NULL,
+  `urutan` tinyint(3) UNSIGNED NOT NULL DEFAULT 1,
+  `posisi` enum('debit','kredit') NOT NULL,
+  `kode_akun` varchar(15) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `pemetaan_akun`
+--
+
+INSERT INTO `pemetaan_akun` (`id_pemetaan`, `id_business`, `jenis_transaksi`, `urutan`, `posisi`, `kode_akun`) VALUES
+(1, 1, 'penjualan', 1, 'debit', '1-1200'),
+(2, 1, 'penjualan', 2, 'kredit', '4-1100'),
+(3, 1, 'pembelian', 1, 'debit', '1-1300'),
+(4, 1, 'pembelian', 2, 'kredit', '2-1100'),
+(5, 1, 'pengeluaran', 1, 'debit', '6-1600'),
+(6, 1, 'pengeluaran', 2, 'kredit', '1-1110'),
+(7, 1, 'penerimaan', 1, 'debit', '1-1110'),
+(8, 1, 'penerimaan', 2, 'kredit', '4-1200');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `transaksi`
+--
+
+CREATE TABLE `transaksi` (
+  `id_transaksi` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `nomor_transaksi` varchar(40) NOT NULL,
+  `tanggal` date NOT NULL,
+  `jenis` enum('penjualan','pembelian','pengeluaran','penerimaan') NOT NULL,
+  `id_pelanggan` bigint(20) UNSIGNED DEFAULT NULL,
+  `id_pemasok` bigint(20) UNSIGNED DEFAULT NULL,
+  `id_metode` bigint(20) UNSIGNED DEFAULT NULL,
+  `keterangan` varchar(255) DEFAULT NULL,
+  `total` decimal(18,2) NOT NULL DEFAULT 0.00,
+  `status` enum('draft','divalidasi','ditolak') NOT NULL DEFAULT 'draft',
+  `id_jurnal` bigint(20) UNSIGNED DEFAULT NULL,
+  `dibuat_oleh` bigint(20) UNSIGNED NOT NULL,
+  `divalidasi_oleh` bigint(20) UNSIGNED DEFAULT NULL,
+  `divalidasi_pada` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `transaksi_detail`
+--
+
+CREATE TABLE `transaksi_detail` (
+  `id_detail` bigint(20) UNSIGNED NOT NULL,
+  `id_transaksi` bigint(20) UNSIGNED NOT NULL,
+  `id_business` bigint(20) UNSIGNED NOT NULL,
+  `keterangan` varchar(255) DEFAULT NULL,
+  `qty` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `harga_satuan` decimal(18,2) NOT NULL DEFAULT 0.00,
+  `subtotal` decimal(18,2) NOT NULL DEFAULT 0.00
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `email_tokens`
+--
+
+CREATE TABLE `email_tokens` (
+  `id_token` bigint(20) UNSIGNED NOT NULL,
+  `id_pengguna` bigint(20) UNSIGNED NOT NULL,
+  `token_hash` char(64) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `used_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -719,6 +1234,8 @@ ALTER TABLE `pengguna`
   ADD PRIMARY KEY (`id_pengguna`),
   ADD UNIQUE KEY `username` (`username`),
   ADD UNIQUE KEY `uq_pengguna_email` (`email`),
+  ADD UNIQUE KEY `uq_pengguna_google_sub` (`google_sub`),
+  ADD KEY `idx_pengguna_email` (`email`),
   ADD KEY `fk_pengguna_karyawan` (`id_karyawan`);
 
 --
@@ -742,6 +1259,133 @@ ALTER TABLE `roles`
 ALTER TABLE `role_permissions`
   ADD PRIMARY KEY (`id_role`,`id_permission`),
   ADD KEY `fk_role_permissions_permission` (`id_permission`);
+
+--
+-- Indexes for table `satuan`
+--
+ALTER TABLE `satuan`
+  ADD PRIMARY KEY (`id_satuan`),
+  ADD UNIQUE KEY `uq_satuan_business_code` (`id_business`,`kode_satuan`),
+  ADD KEY `idx_satuan_business` (`id_business`);
+
+--
+-- Indexes for table `metode_pembayaran`
+--
+ALTER TABLE `metode_pembayaran`
+  ADD PRIMARY KEY (`id_metode`),
+  ADD UNIQUE KEY `uq_metode_business_code` (`id_business`,`kode_metode`),
+  ADD KEY `idx_metode_business` (`id_business`);
+
+--
+-- Indexes for table `rekening_bank`
+--
+ALTER TABLE `rekening_bank`
+  ADD PRIMARY KEY (`id_rekening`),
+  ADD KEY `idx_rekening_business` (`id_business`);
+
+--
+-- Indexes for table `pajak`
+--
+ALTER TABLE `pajak`
+  ADD PRIMARY KEY (`id_pajak`),
+  ADD UNIQUE KEY `uq_pajak_business_code` (`id_business`,`kode_pajak`),
+  ADD KEY `idx_pajak_business` (`id_business`);
+
+--
+-- Indexes for table `periode_akuntansi`
+--
+ALTER TABLE `periode_akuntansi`
+  ADD PRIMARY KEY (`id_periode`),
+  ADD UNIQUE KEY `uq_periode_business_tahun` (`id_business`,`tahun`),
+  ADD KEY `idx_periode_business` (`id_business`);
+
+--
+-- Indexes for table `saldo_awal`
+--
+ALTER TABLE `saldo_awal`
+  ADD PRIMARY KEY (`id_saldo`),
+  ADD UNIQUE KEY `uq_saldo_business_tahun_akun` (`id_business`,`tahun`,`kode_akun`),
+  ADD KEY `idx_saldo_business` (`id_business`);
+
+--
+-- Indexes for table `jenis_jasa`
+--
+ALTER TABLE `jenis_jasa`
+  ADD PRIMARY KEY (`id_jasa`),
+  ADD UNIQUE KEY `uq_jasa_business_code` (`id_business`,`kode_jasa`),
+  ADD KEY `idx_jasa_business` (`id_business`);
+
+--
+-- Indexes for table `gudang`
+--
+ALTER TABLE `gudang`
+  ADD PRIMARY KEY (`id_gudang`),
+  ADD UNIQUE KEY `uq_gudang_business_code` (`id_business`,`kode_gudang`),
+  ADD KEY `idx_gudang_business` (`id_business`);
+
+--
+-- Indexes for table `bahan_baku`
+--
+ALTER TABLE `bahan_baku`
+  ADD PRIMARY KEY (`id_bahan`),
+  ADD UNIQUE KEY `uq_bahan_business_code` (`id_business`,`kode_bahan`),
+  ADD KEY `idx_bahan_business` (`id_business`);
+
+--
+-- Indexes for table `bom`
+--
+ALTER TABLE `bom`
+  ADD PRIMARY KEY (`id_bom`),
+  ADD UNIQUE KEY `uq_bom_business_barang_bahan` (`id_business`,`id_barang`,`id_bahan`),
+  ADD KEY `idx_bom_business` (`id_business`);
+
+--
+-- Indexes for table `mesin`
+--
+ALTER TABLE `mesin`
+  ADD PRIMARY KEY (`id_mesin`),
+  ADD UNIQUE KEY `uq_mesin_business_code` (`id_business`,`kode_mesin`),
+  ADD KEY `idx_mesin_business` (`id_business`);
+
+--
+-- Indexes for table `pusat_biaya`
+--
+ALTER TABLE `pusat_biaya`
+  ADD PRIMARY KEY (`id_pusat_biaya`),
+  ADD UNIQUE KEY `uq_pusat_business_code` (`id_business`,`kode_pusat`),
+  ADD KEY `idx_pusat_business` (`id_business`);
+
+--
+-- Indexes for table `pemetaan_akun`
+--
+ALTER TABLE `pemetaan_akun`
+  ADD PRIMARY KEY (`id_pemetaan`),
+  ADD UNIQUE KEY `uq_pemetaan_business_jenis_urutan` (`id_business`,`jenis_transaksi`,`urutan`),
+  ADD KEY `idx_pemetaan_business` (`id_business`);
+
+--
+-- Indexes for table `transaksi`
+--
+ALTER TABLE `transaksi`
+  ADD PRIMARY KEY (`id_transaksi`),
+  ADD UNIQUE KEY `uq_transaksi_business_nomor` (`id_business`,`nomor_transaksi`),
+  ADD KEY `idx_transaksi_business_status` (`id_business`,`status`);
+
+--
+-- Indexes for table `transaksi_detail`
+--
+ALTER TABLE `transaksi_detail`
+  ADD PRIMARY KEY (`id_detail`),
+  ADD KEY `idx_detail_transaksi` (`id_transaksi`),
+  ADD KEY `idx_detail_business` (`id_business`);
+
+--
+-- Indexes for table `email_tokens`
+--
+ALTER TABLE `email_tokens`
+  ADD PRIMARY KEY (`id_token`),
+  ADD UNIQUE KEY `uq_email_tokens_hash` (`token_hash`),
+  ADD KEY `idx_email_tokens_user` (`id_pengguna`);
 
 --
 -- AUTO_INCREMENT for dumped tables
@@ -834,6 +1478,102 @@ ALTER TABLE `roles`
   MODIFY `id_role` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
 
 --
+-- AUTO_INCREMENT for table `satuan`
+--
+ALTER TABLE `satuan`
+  MODIFY `id_satuan` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+
+--
+-- AUTO_INCREMENT for table `metode_pembayaran`
+--
+ALTER TABLE `metode_pembayaran`
+  MODIFY `id_metode` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+
+--
+-- AUTO_INCREMENT for table `rekening_bank`
+--
+ALTER TABLE `rekening_bank`
+  MODIFY `id_rekening` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
+-- AUTO_INCREMENT for table `pajak`
+--
+ALTER TABLE `pajak`
+  MODIFY `id_pajak` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+
+--
+-- AUTO_INCREMENT for table `periode_akuntansi`
+--
+ALTER TABLE `periode_akuntansi`
+  MODIFY `id_periode` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
+-- AUTO_INCREMENT for table `saldo_awal`
+--
+ALTER TABLE `saldo_awal`
+  MODIFY `id_saldo` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `jenis_jasa`
+--
+ALTER TABLE `jenis_jasa`
+  MODIFY `id_jasa` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `gudang`
+--
+ALTER TABLE `gudang`
+  MODIFY `id_gudang` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `bahan_baku`
+--
+ALTER TABLE `bahan_baku`
+  MODIFY `id_bahan` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `bom`
+--
+ALTER TABLE `bom`
+  MODIFY `id_bom` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `mesin`
+--
+ALTER TABLE `mesin`
+  MODIFY `id_mesin` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `pusat_biaya`
+--
+ALTER TABLE `pusat_biaya`
+  MODIFY `id_pusat_biaya` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `pemetaan_akun`
+--
+ALTER TABLE `pemetaan_akun`
+  MODIFY `id_pemetaan` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
+
+--
+-- AUTO_INCREMENT for table `transaksi`
+--
+ALTER TABLE `transaksi`
+  MODIFY `id_transaksi` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `transaksi_detail`
+--
+ALTER TABLE `transaksi_detail`
+  MODIFY `id_detail` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `email_tokens`
+--
+ALTER TABLE `email_tokens`
+  MODIFY `id_token` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
 -- Constraints for dumped tables
 --
 
@@ -920,6 +1660,122 @@ ALTER TABLE `pelanggan`
 --
 ALTER TABLE `pemasok`
   ADD CONSTRAINT `fk_pemasok_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `barang` (id_gudang)
+--
+ALTER TABLE `barang`
+  ADD CONSTRAINT `fk_barang_gudang` FOREIGN KEY (`id_gudang`) REFERENCES `gudang` (`id_gudang`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+--
+-- Constraints for table `satuan`
+--
+ALTER TABLE `satuan`
+  ADD CONSTRAINT `fk_satuan_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `metode_pembayaran`
+--
+ALTER TABLE `metode_pembayaran`
+  ADD CONSTRAINT `fk_metode_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_metode_coa` FOREIGN KEY (`id_business`, `kode_akun`) REFERENCES `coa` (`id_business`, `kode_akun`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `rekening_bank`
+--
+ALTER TABLE `rekening_bank`
+  ADD CONSTRAINT `fk_rekening_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_rekening_coa` FOREIGN KEY (`id_business`, `kode_akun`) REFERENCES `coa` (`id_business`, `kode_akun`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `pajak`
+--
+ALTER TABLE `pajak`
+  ADD CONSTRAINT `fk_pajak_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_pajak_coa` FOREIGN KEY (`id_business`, `kode_akun`) REFERENCES `coa` (`id_business`, `kode_akun`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `periode_akuntansi`
+--
+ALTER TABLE `periode_akuntansi`
+  ADD CONSTRAINT `fk_periode_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `saldo_awal`
+--
+ALTER TABLE `saldo_awal`
+  ADD CONSTRAINT `fk_saldo_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_saldo_coa` FOREIGN KEY (`id_business`, `kode_akun`) REFERENCES `coa` (`id_business`, `kode_akun`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `jenis_jasa`
+--
+ALTER TABLE `jenis_jasa`
+  ADD CONSTRAINT `fk_jasa_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `gudang`
+--
+ALTER TABLE `gudang`
+  ADD CONSTRAINT `fk_gudang_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `bahan_baku`
+--
+ALTER TABLE `bahan_baku`
+  ADD CONSTRAINT `fk_bahan_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `bom`
+--
+ALTER TABLE `bom`
+  ADD CONSTRAINT `fk_bom_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_bom_barang` FOREIGN KEY (`id_barang`) REFERENCES `barang` (`id_barang`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_bom_bahan` FOREIGN KEY (`id_bahan`) REFERENCES `bahan_baku` (`id_bahan`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `mesin`
+--
+ALTER TABLE `mesin`
+  ADD CONSTRAINT `fk_mesin_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `pusat_biaya`
+--
+ALTER TABLE `pusat_biaya`
+  ADD CONSTRAINT `fk_pusat_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `pemetaan_akun`
+--
+ALTER TABLE `pemetaan_akun`
+  ADD CONSTRAINT `fk_pemetaan_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_pemetaan_coa` FOREIGN KEY (`id_business`, `kode_akun`) REFERENCES `coa` (`id_business`, `kode_akun`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `transaksi`
+--
+ALTER TABLE `transaksi`
+  ADD CONSTRAINT `fk_transaksi_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_transaksi_pelanggan` FOREIGN KEY (`id_pelanggan`) REFERENCES `pelanggan` (`id_pelanggan`) ON DELETE SET NULL ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_transaksi_pemasok` FOREIGN KEY (`id_pemasok`) REFERENCES `pemasok` (`id_pemasok`) ON DELETE SET NULL ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_transaksi_metode` FOREIGN KEY (`id_metode`) REFERENCES `metode_pembayaran` (`id_metode`) ON DELETE SET NULL ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_transaksi_jurnal` FOREIGN KEY (`id_jurnal`) REFERENCES `jurnal_umum` (`id_jurnal`) ON DELETE SET NULL ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_transaksi_dibuat` FOREIGN KEY (`dibuat_oleh`) REFERENCES `pengguna` (`id_pengguna`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_transaksi_divalidasi` FOREIGN KEY (`divalidasi_oleh`) REFERENCES `pengguna` (`id_pengguna`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+--
+-- Constraints for table `transaksi_detail`
+--
+ALTER TABLE `transaksi_detail`
+  ADD CONSTRAINT `fk_detail_transaksi` FOREIGN KEY (`id_transaksi`) REFERENCES `transaksi` (`id_transaksi`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_detail_business` FOREIGN KEY (`id_business`) REFERENCES `businesses` (`id_business`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `email_tokens`
+--
+ALTER TABLE `email_tokens`
+  ADD CONSTRAINT `fk_email_tokens_user` FOREIGN KEY (`id_pengguna`) REFERENCES `pengguna` (`id_pengguna`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Constraints for table `pengguna`
