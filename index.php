@@ -18,7 +18,7 @@ $loggedIn = is_array($user) && !empty($user['username']);
 <script>try{var t=localStorage.getItem('akuncihuy:theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=8.0">
+<link rel="stylesheet" href="assets/style.css?v=8.1">
 <script>window.APP_NAME="AKUNCIHUY";window.CSRF_TOKEN=<?php echo json_encode(auth_csrf_token(), JSON_UNESCAPED_UNICODE); ?>;<?php if($loggedIn): ?>window.CURRENT_USER=<?php echo json_encode($user,JSON_UNESCAPED_UNICODE);?>;<?php endif; ?></script>
 </head>
 <body>
@@ -391,7 +391,7 @@ loadInvitations();loadBusinesses();
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="assets/app.js?v=8.0"></script>
+<script src="assets/app.js?v=8.1"></script>
 <?php endif; ?>
 <?php endif; ?>
 <script>

@@ -52,6 +52,12 @@ Siapkan Notepad untuk mencatat 7 nilai rahasia di Bagian A — semuanya dipakai 
     `deploy/infinityfree/010_sinkron_master_data.sql` lewat phpMyAdmin: klik nama database di kiri →
     tab **SQL** → tempel isi berkas itu → **Go**. Migrasi ini **hanya menambah** tabel, kolom, izin,
     dan data contoh (seed id_business=1) — tidak menghapus atau mengubah data lama.
+14. **Setelah migrasi 010, jalankan juga `deploy/infinityfree/011_seed_master_bawaan.sql`**
+    dengan cara yang sama (pilih database di kiri → tab **SQL** → tempel isi berkas → **Go**).
+    Berkas ini mengisi satuan, metode pembayaran (Tunai/Transfer Bank/QRIS), dan periode
+    akuntansi untuk **semua usaha yang belum punya**. Tanpa langkah ini, form Tambah Transaksi
+    pada usaha lama akan menampilkan pilihan metode pembayaran yang kosong. Aman dijalankan
+    berulang kali.
 
 > **Penting** ⚠️ Jangan import file `database.sql` di folder utama. File itu berisi perintah
 > yang diblokir hosting gratis, hasilnya "access denied". Yang di-import selalu

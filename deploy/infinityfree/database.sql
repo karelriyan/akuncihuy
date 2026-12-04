@@ -1789,6 +1789,34 @@ ALTER TABLE `pengguna`
 ALTER TABLE `role_permissions`
   ADD CONSTRAINT `fk_role_permissions_permission` FOREIGN KEY (`id_permission`) REFERENCES `permissions` (`id_permission`) ON DELETE CASCADE ON UPDATE CASCADE,
   ADD CONSTRAINT `fk_role_permissions_role` FOREIGN KEY (`id_role`) REFERENCES `roles` (`id_role`) ON DELETE CASCADE ON UPDATE CASCADE;
+-- Master data umum bawaan untuk SETIAP usaha, bukan hanya id_business=1.
+-- Sama isinya dengan deploy/infinityfree/011_seed_master_bawaan.sql; ditaruh di sini
+-- supaya satu kali import sudah lengkap (tidak perlu menjalankan migrasi setelahnya).
+-- Pelanggan dan pemasok sengaja tidak diisi: itu data nyata milik pengguna.
+INSERT IGNORE INTO `satuan` (`id_business`, `kode_satuan`, `nama_satuan`, `keterangan`, `status_aktif`)
+SELECT b.id_business, v.kode, v.nama, v.ket, 1
+FROM `businesses` b
+JOIN (
+    SELECT 'SAT001' AS kode, 'Pcs' AS nama, 'Satuan per buah' AS ket
+    UNION ALL SELECT 'SAT002', 'Rim', 'Satuan per rim'
+    UNION ALL SELECT 'SAT003', 'Box', 'Satuan per kotak'
+    UNION ALL SELECT 'SAT004', 'Kg', 'Satuan per kilogram'
+    UNION ALL SELECT 'SAT005', 'Liter', 'Satuan per liter'
+) v;
+
+INSERT IGNORE INTO `metode_pembayaran` (`id_business`, `kode_metode`, `nama_metode`, `kode_akun`, `status_aktif`)
+SELECT b.id_business, v.kode, v.nama, NULL, 1
+FROM `businesses` b
+JOIN (
+    SELECT 'TUN' AS kode, 'Tunai' AS nama
+    UNION ALL SELECT 'TRF', 'Transfer Bank'
+    UNION ALL SELECT 'QRIS', 'QRIS'
+) v;
+
+INSERT IGNORE INTO `periode_akuntansi` (`id_business`, `tahun`, `tanggal_mulai`, `tanggal_selesai`, `status`)
+SELECT b.id_business, YEAR(CURDATE()), MAKEDATE(YEAR(CURDATE()), 1), LAST_DAY(CONCAT(YEAR(CURDATE()), '-12-01')), 'terbuka'
+FROM `businesses` b;
+
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

@@ -550,6 +550,19 @@ if ($action === 'create_business') {
             $seed->execute([$businessId,$code,$accountName,$group,$type,$normal,'Akun bawaan kategori '.$kategori]);
         }
 
+        // Seed master data umum bawaan supaya form transaksi langsung bisa dipakai.
+        $seedSatuan = $pdo->prepare('INSERT INTO satuan (id_business,kode_satuan,nama_satuan,keterangan,status_aktif) VALUES (?,?,?,?,1)');
+        foreach ([['PCS','Pcs','Satuan per buah'],['RIM','Rim','Satuan per rim'],['BOX','Box','Satuan per kotak'],['KG','Kg','Satuan per kilogram'],['LTR','Liter','Satuan per liter']] as $s) {
+            $seedSatuan->execute([$businessId,$s[0],$s[1],$s[2]]);
+        }
+        $seedMetode = $pdo->prepare('INSERT INTO metode_pembayaran (id_business,kode_metode,nama_metode,kode_akun,status_aktif) VALUES (?,?,?,NULL,1)');
+        foreach ([['TUNAI','Tunai'],['TRANSFER','Transfer Bank'],['QRIS','QRIS']] as $m) {
+            $seedMetode->execute([$businessId,$m[0],$m[1]]);
+        }
+        $tahunBuku = (int)date('Y');
+        $pdo->prepare("INSERT INTO periode_akuntansi (id_business,tahun,tanggal_mulai,tanggal_selesai,status) VALUES (?,?,?,?,'terbuka')")
+            ->execute([$businessId,$tahunBuku,$tahunBuku.'-01-01',$tahunBuku.'-12-31']);
+
         $pdo->commit();
         $_SESSION['active_business_id'] = $businessId;
 
